@@ -14,7 +14,8 @@ What Revue for Android does today. Updated in the same commit as the feature it 
   no scopes, and the screen says so instead of showing none.
 - Tokens are stored encrypted with a key in the Android Keystore, one entry per account. Adding a second token
   for the same user and host replaces the first.
-- The account switcher opens from the login at the top right of the queues: choose an account, add one, or
+- The account switcher opens from the avatar of the account at the top right of the queues (the first letter
+  of the login until the picture is there): choose an account, add one, or
   remove one. Removing asks for confirmation and deletes the token from the phone.
 - With no account, the app opens on "Add account".
 

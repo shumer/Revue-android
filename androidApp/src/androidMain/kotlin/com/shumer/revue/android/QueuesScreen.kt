@@ -1,5 +1,9 @@
 package com.shumer.revue.android
 
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.shumer.revue.Owner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,10 +87,11 @@ fun QueuesScreen(
             TopAppBar(
                 title = { Text(queue.title) },
                 actions = {
-                    TextButton(onClick = { showAccounts = true }) {
-                        Text(account.login, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Accounts")
-                    }
+                    // The avatar, not the login: a long login does not fit next to the title. The name is in the list it opens.
+                    IconButton(
+                        onClick = { showAccounts = true },
+                        modifier = Modifier.semantics { contentDescription = "Accounts, signed in as ${account.login}" },
+                    ) { Avatar(Owner(account.login, account.avatarUrl), 32.dp) }
                 },
             )
         },
