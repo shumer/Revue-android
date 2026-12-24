@@ -22,6 +22,8 @@ kotlin {
             // Instant and Uuid are in the standard library but still marked experimental in Kotlin 2.1.
             languageSettings.optIn("kotlin.time.ExperimentalTime")
             languageSettings.optIn("kotlin.uuid.ExperimentalUuidApi")
+            // Base64 of the standard library, which decodes the files GitHub sends.
+            languageSettings.optIn("kotlin.io.encoding.ExperimentalEncodingApi")
         }
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
