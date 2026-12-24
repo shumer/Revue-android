@@ -4,7 +4,7 @@ The phone version of [Revue](https://github.com/shumer/Revue), a GitHub client f
 Kotlin Multiplatform with Compose. It talks to the GitHub API directly with your personal access tokens;
 there is no server in between.
 
-How it is built is in
+What the app does is in [docs/features.md](docs/features.md), how it is built in
 [docs/architecture.md](docs/architecture.md).
 
 ## Building

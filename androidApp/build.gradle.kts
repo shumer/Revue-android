@@ -30,7 +30,12 @@ kotlin {
         }
     }
     sourceSets {
-        all { languageSettings.optIn("kotlin.time.ExperimentalTime") }
+        all {
+            languageSettings.optIn("kotlin.time.ExperimentalTime")
+            // Top bars, bottom sheets, pull to refresh and flow rows are still experimental in Material 3 1.3.
+            languageSettings.optIn("androidx.compose.material3.ExperimentalMaterial3Api")
+            languageSettings.optIn("androidx.compose.foundation.layout.ExperimentalLayoutApi")
+        }
         androidMain.dependencies {
             implementation(project(":shared"))
             implementation(compose.runtime)

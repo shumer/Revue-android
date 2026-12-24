@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- No backup: the tokens are sealed with a key that never leaves this device, so a restored
+         copy could not be opened anyway, and the account list should not travel without them. -->
+    <application
+        android:label="Revue"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Revue"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+        <!-- Rotation and the switch between light and dark are handled by Compose, so the screen
+             the person is on is not rebuilt from nothing. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

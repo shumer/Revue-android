@@ -15,7 +15,10 @@ import kotlinx.coroutines.CancellationException
  * Nothing is installed on the client: no cookies, no cache, no logging, because tokens travel in
  * headers and must not be written anywhere.
  */
-class KtorTransport(private val client: HttpClient = HttpClient()) : HttpTransport {
+class KtorTransport : HttpTransport {
+    // Not a constructor parameter, so the modules that use this one do not need Ktor themselves.
+    private val client = HttpClient()
+
     override suspend fun send(request: HttpRequest): HttpReply {
         try {
             val response = client.request(request.url) {

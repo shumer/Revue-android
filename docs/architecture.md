@@ -72,9 +72,31 @@ and are used from the main thread only.
   on the next page.
 - `Loadable` is the state of one fetched thing: idle, loading, loaded, failed.
 
+## The Android app
+
+- `AppState` holds what outlives a screen: the `AccountStore`, one `PagedStore` per account and queue (so
+  coming back to a list shows its rows at once), and the coroutine scope loads run in. A load is launched in
+  that scope, not in the scope of a composable: a load cancelled because its screen left composition would
+  leave the store saying "loading" for ever. The pull request screen is the exception, its state is its own.
+- Navigation is a small stack in `MainActivity.kt` (queues, then "Add account" or a pull request on top), with
+  the system Back popping it. The scroll positions of the queues are kept above the screens.
+- The activity handles rotation and the light and dark switch itself (`configChanges`), so Compose redraws
+  and nothing is rebuilt from nothing.
+- A link that came from GitHub (the pull request page, the SSO authorization page) is opened only when it is
+  an `https` address.
+
 ## Storage
 
-Nothing is cached on disk except the account list.
+- **Tokens**: `KeystoreTokenVault`. Each token is sealed with AES/GCM under a key in the Android Keystore
+  (alias `revue.tokens`) and kept, with its IV, in the private preferences file `tokens`, one entry per
+  account id. The key cannot be exported, so the ciphertext is useless off the device. A token that cannot be
+  decrypted is an error that tells the person to add the account again.
+- **Accounts**: `accounts.json` in the app's private files: ids, logins, API addresses, token kinds. Never a
+  token.
+- A token being typed lives in memory only (`remember`, not `rememberSaveable`), so it is not written into
+  saved instance state.
+- Backup is off (`allowBackup="false"`): the tokens could not be opened on another device anyway.
+- Nothing else is cached on disk.
 
 ## Build
 
