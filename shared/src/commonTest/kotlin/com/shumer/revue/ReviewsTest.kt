@@ -114,6 +114,9 @@ class ReviewsTest {
         assertNull(ReviewRules.problem(ReviewEvent.REQUEST_CHANGES, "Fix it"))
         assertNotNull(ReviewRules.problem(ReviewEvent.COMMENT, ""))
         assertNull(ReviewRules.problem(ReviewEvent.COMMENT, "Note"))
+        // Comments on lines are enough for a comment review, and never for requesting changes.
+        assertNull(ReviewRules.problem(ReviewEvent.COMMENT, "", pendingCount = 1))
+        assertNotNull(ReviewRules.problem(ReviewEvent.REQUEST_CHANGES, "  \n", pendingCount = 3))
     }
 
     @Test
@@ -134,6 +137,11 @@ class ReviewsTest {
         val lines = DiffParser.parse("@@ -10,3 +10,4 @@ func a()\n keep\n-old\n+new\n+more\n last\n\\ No newline at end of file\n@@ -40 +41,2 @@\n-x\n+y\n+")
         assertEquals(listOf(null, 10, 11, null, null, 12, null, 40, null, null), lines.map { it.oldNumber })
         assertEquals(listOf(null, 10, null, 11, 12, 13, null, null, 41, 42), lines.map { it.newNumber })
+        assertEquals(DiffAnchor(11, DiffSide.LEFT), lines[2].anchor)
+        assertEquals(DiffAnchor(11, DiffSide.RIGHT), lines[3].anchor)
+        assertEquals(DiffAnchor(10, DiffSide.RIGHT), lines[1].anchor)
+        assertNull(lines[0].anchor)
+        assertEquals(listOf(0, 4, 3, 0), DiffParser.parse("@@ -1 +1,3 @@\n+    a b\n+\t\t c\n+x").map { it.indentation })
         assertEquals("keep", lines[1].text)
         assertEquals("", lines[9].text)
         assertTrue(DiffParser.parse("").isEmpty())
@@ -195,5 +203,54 @@ class ReviewsTest {
         assertEquals(GitHubError.InvalidResponse, assertFailsWith<GitHubError> { client.requestCopilotReview("PR_7", CopilotEffort.ADAPTIVE) })
         assertTrue(ErrorText.describe(CopilotReviewRefusal("NO_QUOTA_REMAINING")).contains("quota"))
         assertTrue(ErrorText.describe(CopilotReviewRefusal("SOMETHING_NEW")).contains("SOMETHING_NEW"))
+    }
+
+    @Test
+    fun readsAPageOfFilesAndAFileWithoutAPatchHasNoLines() = runTest {
+        val json = """[
+            {"filename": "src/a.kt", "status": "modified", "additions": 2, "deletions": 1, "patch": "@@ -10,3 +10,4 @@\n keep\n-old\n+new\n+more\n last"},
+            {"filename": "logo.png", "status": "added"},
+            {"filename": "b.kt", "status": "renamed", "additions": 0, "deletions": 0, "previous_filename": "old/b.kt"}
+        ]"""
+        val transport = StubTransport.replies(
+            "/repos/octo/revue/pulls/7/files" to Reply(headers = mapOf("Link" to """<https://api.github.com/x?page=3>; rel="next""""), body = json),
+        )
+        val page = client(transport).files(PullRequestRef("octo/revue", 7), page = 2)
+        assertTrue(page.hasNext)
+        assertEquals("2", transport.requests.single().queryValue("page"))
+        assertEquals(FILES_PER_PAGE.toString(), transport.requests.single().queryValue("per_page"))
+        // GitHub may leave the counts out; they then read as nothing changed.
+        assertEquals(0 to 0, page.items[1].additions to page.items[1].deletions)
+        assertEquals("old/b.kt", page.items[2].previousFilename)
+
+        val files = page.items.map(::ReviewFile)
+        assertEquals(6, files[0].lines.size)
+        assertEquals("a.kt" to "src", files[0].name to files[0].folder)
+        assertEquals("logo.png" to "", files[1].name to files[1].folder)
+        assertTrue(files[1].lines.isEmpty() && files[1].anchors.isEmpty())
+        assertTrue(DiffAnchor(11, DiffSide.LEFT) in files[0].anchors && DiffAnchor(11, DiffSide.RIGHT) in files[0].anchors)
+    }
+
+    @Test
+    fun filesThatDoNotDecodeAreAnError() = runTest {
+        val transport = StubTransport.replies("/repos/octo/revue/pulls/7/files" to Reply(body = """[{"status": "added"}]"""))
+        assertFailsWith<Exception> { client(transport).files(PullRequestRef("octo/revue", 7), page = 1) }
+    }
+
+    @Test
+    fun aReviewCarriesItsCommentsOnLines() = runTest {
+        val accepted = """{"id": 5, "user": null, "body": "", "state": "COMMENTED", "submitted_at": "2026-12-01T10:00:00Z", "html_url": "https://github.com/r/5"}"""
+        val transport = StubTransport.replies("/repos/octo/revue/pulls/7/reviews" to Reply(body = accepted))
+        val ref = PullRequestRef("octo/revue", 7)
+        val draft = PendingComment(kotlin.uuid.Uuid.random(), "src/a.kt", DiffAnchor(11, DiffSide.LEFT), "Typo")
+        client(transport).submitReview(ref, "abc", ReviewEvent.COMMENT, "", listOf(draft))
+        val comment = (transport.requests.single().json["comments"] as kotlinx.serialization.json.JsonArray).single() as kotlinx.serialization.json.JsonObject
+        assertEquals(listOf("src/a.kt", "LEFT", "Typo"), listOf(comment.text("path"), comment.text("side"), comment.text("body")))
+        assertEquals("11", comment["line"].toString())
+        assertNull(transport.requests.single().json["body"])
+
+        // Without comments the field is left out, as before.
+        client(transport).submitReview(ref, "abc", ReviewEvent.APPROVE, "")
+        assertNull(transport.requests.last().json["comments"])
     }
 }

@@ -3,6 +3,7 @@ package com.shumer.revue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -469,5 +470,83 @@ class PullRequestStoreTest {
         assertEquals(CopilotReviewRefusal("REPOSITORY_INELIGIBLE"), store.state.value.actionError)
         // The repository gets no Copilot reviews, so it is not offered there again while the app runs.
         assertFalse(store.offersCopilot)
+    }
+
+    @Test
+    fun filesLoadAPageAtATimeAndThreadsStandOnTheirLinesOrBelow() = runTest {
+        fun file(name: String) = """{"filename": "$name", "status": "modified", "additions": 2, "deletions": 1, "patch": "@@ -10,3 +10,4 @@\n keep\n-old\n+new\n+more\n last"}"""
+        fun at(id: String, line: String, side: String = "RIGHT", resolved: Boolean = false) =
+            thread(id, resolved).replace("\"line\": 11", "\"line\": $line").replace("\"diffSide\": \"RIGHT\"", "\"diffSide\": \"$side\"")
+        val transport = replies(
+            "/repos/octo/revue/pulls/7/files" to listOf(
+                Reply(headers = mapOf("Link" to """<https://api.github.com/x?page=2>; rel="next""""), body = "[${file("a.swift")}]"),
+                Reply(body = "[${file("b.swift")}]"),
+            ),
+            "/graphql" to listOf(Reply(body = threadsJson(at("T1", "11", "LEFT"), at("T2", "99"), at("T3", "null", resolved = true))), Reply(body = noCopilot)),
+        )
+        val store = store(transport)
+        store.load()
+        assertTrue(transport.requests.none { it.path.endsWith("/files") })
+
+        store.files.reload()
+        assertEquals(listOf("a.swift"), store.files.state.value.items.map { it.path })
+        assertTrue(store.files.state.value.hasNext)
+        store.files.loadMore()
+        assertEquals(listOf("a.swift", "b.swift"), store.files.state.value.items.map { it.path })
+        assertFalse(store.files.state.value.hasNext)
+
+        val state = store.state.value
+        val file = store.files.state.value.items.first()
+        assertEquals(listOf("T1"), state.threads(DiffAnchor(11, DiffSide.LEFT), "a.swift").map { it.id })
+        assertTrue(state.threads(DiffAnchor(11, DiffSide.RIGHT), "a.swift").isEmpty())
+        assertTrue(state.threads(DiffAnchor(11, DiffSide.LEFT), "b.swift").isEmpty())
+        assertEquals(listOf("T2", "T3"), state.detachedThreads(file).map { it.id })
+        assertEquals(2, state.openThreadCount("a.swift"))
+        assertEquals(0, state.openThreadCount("b.swift"))
+    }
+
+    @Test
+    fun filesThatFailSayWhyAndTheRestStays() = runTest {
+        val transport = replies("/repos/octo/revue/pulls/7/files" to listOf(Reply(status = 500, body = """{"message": "Server Error"}""")))
+        val store = store(transport)
+        store.load()
+        store.files.reload()
+        assertEquals(GitHubError.Http(500, "Server Error"), (store.files.state.value.first as Loadable.Failed).error)
+        assertNotNull(store.state.value.pullRequest.valueOrNull)
+    }
+
+    @Test
+    fun pendingCommentsAreSentOnceAndKeptWhenRefused() = runTest {
+        val accepted = review(5, "COMMENTED")
+        val transport = replies(
+            "/repos/octo/revue/pulls/7/reviews" to listOf(
+                Reply(body = "[]"), Reply(status = 422, body = """{"message": "Line must be part of the diff"}"""), Reply(body = accepted), Reply(body = "[$accepted]"),
+            ),
+        )
+        val store = store(transport)
+        store.load()
+        val anchor = DiffAnchor(11, DiffSide.RIGHT)
+        store.addPending("   ", anchor, "a.swift")
+        store.addPending(" Typo \n", anchor, "a.swift")
+        store.addPending("Remove me", anchor, "a.swift")
+        store.addPending("Elsewhere", DiffAnchor(11, DiffSide.LEFT), "a.swift")
+        store.removePending(store.state.value.pending[1].id)
+        assertEquals(listOf("Typo"), store.state.value.pending(anchor, "a.swift").map { it.body })
+        assertTrue(store.state.value.pending(anchor, "b.swift").isEmpty())
+
+        // Requesting changes still needs a summary, and nothing is asked of GitHub.
+        val asked = transport.requests.size
+        assertFalse(store.submitReview(ReviewEvent.REQUEST_CHANGES, ""))
+        assertEquals(asked, transport.requests.size)
+
+        assertFalse(store.submitReview(ReviewEvent.COMMENT, ""))
+        assertEquals(GitHubError.Http(422, "Line must be part of the diff"), store.state.value.actionError)
+        assertEquals(2, store.state.value.pending.size)
+        assertFalse(store.state.value.isSending)
+
+        assertTrue(store.submitReview(ReviewEvent.COMMENT, ""))
+        assertTrue(store.state.value.pending.isEmpty())
+        val sent = transport.requests.last { it.method == "POST" && it.path.endsWith("/reviews") }
+        assertEquals(2, (sent.json["comments"] as kotlinx.serialization.json.JsonArray).size)
     }
 }

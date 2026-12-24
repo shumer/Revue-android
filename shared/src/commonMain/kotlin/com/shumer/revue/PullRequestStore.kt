@@ -1,6 +1,7 @@
 package com.shumer.revue
 
 import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -34,6 +35,8 @@ data class PullRequestState(
     val reviewerCandidates: Loadable<List<Owner>> = Loadable.Idle,
     /** True once the head branch was deleted from here, so the button is not offered twice. */
     val branchDeleted: Boolean = false,
+    /** Comments on lines kept for the review. They live only while the pull request is on screen. */
+    val pending: List<PendingComment> = emptyList(),
     /** True while a change is on its way to GitHub. */
     val isSending: Boolean = false,
     /** The last change GitHub refused. The screen shows it and clears it. */
@@ -64,6 +67,20 @@ data class PullRequestState(
         allThreads.filter { it.reviewId !in shown }
     }
 
+    /** The threads on one line of a file. */
+    fun threads(at: DiffAnchor, path: String): List<ReviewThread> =
+        allThreads.filter { it.path == path && it.line == at.line && it.diffSide == at.side }
+
+    /** Threads of a file whose line is not in the diff any more: outdated ones, and ones on lines GitHub no longer shows. */
+    fun detachedThreads(file: ReviewFile): List<ReviewThread> = allThreads.filter { thread ->
+        thread.path == file.path && (thread.line == null || DiffAnchor(thread.line, thread.diffSide) !in file.anchors)
+    }
+
+    /** How many threads of a file nobody resolved yet. */
+    fun openThreadCount(path: String): Int = allThreads.count { it.path == path && !it.isResolved }
+
+    fun pending(at: DiffAnchor, path: String): List<PendingComment> = pending.filter { it.path == path && it.anchor == at }
+
     /** The threads nobody resolved yet. */
     val openThreads: List<ReviewThread> get() = allThreads.filter { !it.isResolved }
 
@@ -92,6 +109,12 @@ private val withoutCopilot = mutableSetOf<String>()
 class PullRequestStore(val ref: PullRequestRef, private val client: GitHubClient) {
     private val current = MutableStateFlow(PullRequestState())
     val state: StateFlow<PullRequestState> = current.asStateFlow()
+
+    /** The changed files, a page at a time. The list can be thousands long, so it is never read whole. */
+    val files = PagedStore<ReviewFile>(key = { it.path }) { page ->
+        val result = client.files(ref, page)
+        Page(result.items.map(::ReviewFile), result.hasNext, result.pageCount)
+    }
 
     /** Runs a read and keeps its failure as a state of that part of the screen. */
     private suspend fun <Value> loadable(read: suspend () -> Value): Loadable<Value> = try {
@@ -226,12 +249,27 @@ class PullRequestStore(val ref: PullRequestRef, private val client: GitHubClient
         return true
     }
 
-    /** Sends a review of the commit on screen. False when it cannot be sent or GitHub refused. */
+    /** Keeps a comment on a line for the review. Nothing is sent until the review is. */
+    fun addPending(text: String, at: DiffAnchor, path: String) {
+        val body = text.trim()
+        if (body.isEmpty()) return
+        current.update { it.copy(pending = it.pending + PendingComment(Uuid.random(), path, at, body)) }
+    }
+
+    fun removePending(id: Uuid) = current.update { state -> state.copy(pending = state.pending.filter { it.id != id }) }
+
+    /**
+     * Sends a review of the commit on screen with every pending comment. False when it cannot be sent or
+     * GitHub refused; the pending comments are then kept.
+     */
     suspend fun submitReview(event: ReviewEvent, text: String): Boolean {
         val body = text.trim()
         val sha = current.value.pullRequest.valueOrNull?.head?.sha
-        if (sha == null || ReviewRules.problem(event, body) != null) return false
-        if (send { client.submitReview(ref, sha, event, body) } == null) return false
+        val comments = current.value.pending
+        if (sha == null || ReviewRules.problem(event, body, comments.size) != null) return false
+        if (send { client.submitReview(ref, sha, event, body, comments) } == null) return false
+        // Only what was sent goes: a comment added while the review was on its way stays for the next one.
+        current.update { state -> state.copy(pending = state.pending - comments.toSet()) }
         // The pull request as well: a verdict changes whether it can be merged.
         load()
         return true

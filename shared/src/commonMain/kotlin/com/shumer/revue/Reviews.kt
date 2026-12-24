@@ -4,7 +4,9 @@ import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** Which version of a file a line number refers to. */
 @Serializable
@@ -71,10 +73,11 @@ enum class ReviewEvent(val title: String, val action: String) {
 
 object ReviewRules {
     /** Why GitHub would refuse this review, or null when it can be sent. */
-    fun problem(event: ReviewEvent, body: String): String? = when {
+    fun problem(event: ReviewEvent, body: String, pendingCount: Int = 0): String? = when {
         body.isNotBlank() || event == ReviewEvent.APPROVE -> null
         event == ReviewEvent.REQUEST_CHANGES -> "Requesting changes needs a summary that says what to change."
-        else -> "Write a summary first."
+        pendingCount > 0 -> null
+        else -> "Write a summary or add a comment on a line first."
     }
 }
 
@@ -137,12 +140,30 @@ suspend fun GitHubClient.setResolved(resolved: Boolean, threadId: String): Boole
         ?: throw GitHubError.InvalidResponse
 }
 
-/** Submits a review of the commit on screen: a verdict and an optional summary. */
-suspend fun GitHubClient.submitReview(ref: PullRequestRef, commitId: String, event: ReviewEvent, body: String): Review {
+/** Submits a review of the commit on screen: a verdict, an optional summary and the comments on lines, in one request. */
+suspend fun GitHubClient.submitReview(
+    ref: PullRequestRef,
+    commitId: String,
+    event: ReviewEvent,
+    body: String,
+    comments: List<PendingComment> = emptyList(),
+): Review {
     val payload = buildJsonObject {
         put("commit_id", commitId)
         put("event", event.name)
         if (body.isNotEmpty()) put("body", body)
+        if (comments.isNotEmpty()) {
+            putJsonArray("comments") {
+                for (comment in comments) {
+                    addJsonObject {
+                        put("path", comment.path)
+                        put("line", comment.anchor.line)
+                        put("side", comment.anchor.side.name)
+                        put("body", comment.body)
+                    }
+                }
+            }
+        }
     }
     return send("POST", "repos/${ref.repository}/pulls/${ref.number}/reviews", payload, Review.serializer())
 }
@@ -164,6 +185,17 @@ data class DiffLine(
         /** The "@@ -1,4 +1,6 @@" line that starts a hunk. */
         HUNK, CONTEXT, ADDITION, DELETION,
     }
+
+    /** How many characters of `text` are indentation. A wrapped line continues under its code, not under this. */
+    val indentation: Int get() = text.takeWhile { it == ' ' || it == '\t' }.length
+
+    /** Where GitHub attaches a comment on this line. A hunk header takes none. */
+    val anchor: DiffAnchor?
+        get() = when (kind) {
+            Kind.HUNK -> null
+            Kind.DELETION -> oldNumber?.let { DiffAnchor(it, DiffSide.LEFT) }
+            Kind.CONTEXT, Kind.ADDITION -> newNumber?.let { DiffAnchor(it, DiffSide.RIGHT) }
+        }
 }
 
 object DiffParser {
