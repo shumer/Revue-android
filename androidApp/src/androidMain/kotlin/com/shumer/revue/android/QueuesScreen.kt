@@ -222,6 +222,8 @@ private fun PullRequestRow(item: PullRequestSummary, now: Instant, onClick: () -
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
+        Avatar(item.author, 36.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
@@ -235,6 +237,12 @@ private fun PullRequestRow(item: PullRequestSummary, now: Instant, onClick: () -
             // An open pull request is the usual case and gets no word; the other states do.
             val status = item.status.takeIf { it != PullRequestStatus.OPEN }
             val signals = item.signals
+            if (item.labels.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+                    // The first three, as on the Mac: a row is not the place for all of them.
+                    for (label in item.labels.take(3)) LabelChip(label)
+                }
+            }
             if (status != null || signals?.hasMarks == true) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -262,7 +270,8 @@ private fun SignalMarks(signals: PullRequestSignals) {
         CheckState.SUCCESS -> Mark(Icons.Default.Check, "Checks passed", colors.open)
         CheckState.FAILURE -> Mark(Icons.Default.Close, "Checks failed", colors.closed)
         CheckState.PENDING -> Mark(Glyphs.Clock, "Checks running", colors.pending)
-        null -> Unit
+        // The rollup of a commit is one of the three above, or there are no checks.
+        else -> Unit
     }
     when (signals.review) {
         ReviewStanding.APPROVED -> Mark(null, "Approved", colors.open)
