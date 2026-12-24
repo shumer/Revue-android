@@ -1,0 +1,254 @@
+package com.shumer.revue.android
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.shumer.revue.CommitSummary
+import com.shumer.revue.DiffLine
+import com.shumer.revue.DiffParser
+import com.shumer.revue.Owner
+import com.shumer.revue.RelativeTime
+import com.shumer.revue.ReviewThread
+import com.shumer.revue.TimelineEntry
+import com.shumer.revue.TimelineEvent
+import kotlin.time.Instant
+
+/** What a thread can ask the screen to do. `done` is called when GitHub took the reply. */
+class ThreadActions(
+    val isSending: Boolean,
+    val reply: (text: String, thread: ReviewThread, done: () -> Unit) -> Unit,
+    val setResolved: (resolved: Boolean, thread: ReviewThread) -> Unit,
+)
+
+/** Who wrote something and when, in one line. */
+@Composable
+private fun Byline(author: Owner?, action: String, actionColor: Color, date: Instant, now: Instant, avatar: Int = 28) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Avatar(author, avatar.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(author?.login ?: "ghost", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(6.dp))
+        Text(action, style = MaterialTheme.typography.labelLarge, color = actionColor, maxLines = 1)
+        Spacer(Modifier.width(6.dp))
+        Text(RelativeTime.describe(date, now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A comment or a review of the conversation, with the threads the review started under it. */
+@Composable
+fun EntryCard(entry: TimelineEntry, threads: List<ReviewThread>, now: Instant, actions: ThreadActions) {
+    val colors = LocalStateColors.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val (action, color) = when (entry.kind) {
+        TimelineEntry.Kind.COMMENT -> "commented" to muted
+        TimelineEntry.Kind.APPROVED -> "approved" to colors.open
+        TimelineEntry.Kind.CHANGES_REQUESTED -> "requested changes" to colors.closed
+        TimelineEntry.Kind.REVIEWED -> "reviewed" to muted
+        TimelineEntry.Kind.DISMISSED -> "review dismissed" to muted
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Byline(entry.author, action, color, entry.date, now)
+        if (entry.body.isNotBlank()) MarkdownText(entry.body)
+        for (thread in threads) ThreadCard(thread, now, actions)
+    }
+}
+
+/** Commits pushed one after another. Each opens on GitHub. */
+@Composable
+fun CommitsBlock(commits: List<CommitSummary>) {
+    val uriHandler = LocalUriHandler.current
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            if (commits.size == 1) "1 commit" else "${commits.size} commits",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        for (commit in commits) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable { uriHandler.openWeb(commit.htmlUrl) }.padding(vertical = 8.dp),
+            ) {
+                Text(commit.sha.take(7), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Text(commit.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** One line about something that happened: "mona requested a review from octo". */
+@Composable
+fun EventLine(event: TimelineEvent, now: Instant) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Avatar(event.actor, 20.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "${event.actor?.login ?: "ghost"} ${event.text} · ${RelativeTime.describe(event.date, now)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A thread on a line: where it is, the code it was written on, the comments, and reply and resolve. */
+@Composable
+fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions) {
+    // A resolved thread starts folded; resolving one here folds it.
+    var shown by remember(thread.id, thread.isResolved) { mutableStateOf(!thread.isResolved) }
+    var replying by remember(thread.id) { mutableStateOf(false) }
+    var reply by remember(thread.id) { mutableStateOf("") }
+    val first = thread.replies.firstOrNull()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                thread.path + thread.line?.let { ":$it" }.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (thread.isOutdated) Tag("Outdated", LocalStateColors.current.pending)
+            if (thread.isResolved) Tag("Resolved", LocalStateColors.current.merged)
+        }
+        if (!shown) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${first?.author?.login ?: "ghost"} · ${thread.replies.size} ${if (thread.replies.size == 1) "comment" else "comments"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { shown = true }) { Text("Show") }
+            }
+            return@Column
+        }
+        first?.diffHunk?.let { HunkTail(it) }
+        for (comment in thread.replies) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Byline(comment.author?.owner, "", Color.Unspecified, comment.createdAt, now, avatar = 22)
+                MarkdownText(comment.body)
+            }
+        }
+        if (replying) {
+            OutlinedTextField(value = reply, onValueChange = { reply = it }, label = { Text("Reply") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        actions.reply(reply, thread) {
+                            reply = ""
+                            replying = false
+                        }
+                    },
+                    enabled = reply.isNotBlank() && !actions.isSending,
+                ) { Text("Send reply") }
+                TextButton(onClick = { replying = false }) { Text("Cancel") }
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // A thread whose first comment has no number cannot be replied to through the API.
+                if (first?.databaseId != null) TextButton(onClick = { replying = true }) { Text("Reply") }
+                if (!thread.isResolved && thread.viewerCanResolve) {
+                    TextButton(onClick = { actions.setResolved(true, thread) }, enabled = !actions.isSending) { Text("Resolve thread") }
+                }
+                if (thread.isResolved && thread.viewerCanUnresolve) {
+                    TextButton(onClick = { actions.setResolved(false, thread) }, enabled = !actions.isSending) { Text("Unresolve thread") }
+                }
+                if (thread.isResolved) TextButton(onClick = { shown = false }) { Text("Hide") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tag(text: String, color: Color) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        modifier = Modifier.background(color.copy(alpha = 0.14f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** The last lines of the code a thread was written on. A long line scrolls sideways instead of wrapping. */
+@Composable
+private fun HunkTail(hunk: String) {
+    val lines = remember(hunk) { DiffParser.tail(hunk) }
+    if (lines.isEmpty()) return
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        // As wide as the longest line, so the tint of an added or removed line runs the whole width.
+        Column(Modifier.width(IntrinsicSize.Max)) {
+            HunkLines(lines)
+        }
+    }
+}
+
+@Composable
+private fun HunkLines(lines: List<DiffLine>) {
+    val colors = LocalStateColors.current
+    Column {
+        for (line in lines) {
+            val (mark, tint) = when (line.kind) {
+                DiffLine.Kind.ADDITION -> "+" to colors.open
+                DiffLine.Kind.DELETION -> "-" to colors.closed
+                else -> " " to Color.Transparent
+            }
+            Text(
+                "$mark ${line.text}",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                softWrap = false,
+                modifier = Modifier.fillMaxWidth().background(tint.copy(alpha = if (tint == Color.Transparent) 0f else 0.16f)).padding(horizontal = 8.dp, vertical = 1.dp),
+            )
+        }
+    }
+}

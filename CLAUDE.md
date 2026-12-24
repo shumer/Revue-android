@@ -17,9 +17,10 @@ GitHub client built for one person who reviews pull requests in it every day.
   token sees the organization".
 - **Stack:** Kotlin Multiplatform and Compose Multiplatform. Versions live in `gradle/libs.versions.toml`.
   Android Studio is not installed; everything goes through `./gradlew`.
-- **Stages:** stage 1 (built) is accounts, the two queues and a simple pull request screen. Stage 2 is the
-  full pull request screen: conversation, threads with reply and resolve, checks, reviewers and Copilot,
-  approve, merge. A Windows `desktopApp` on the same `shared` module comes later. A stage needs a short plan
+- **Stages:** stage 1 (built) is accounts and the two queues. Stage 2 (built) is the full pull request
+  screen: conversation, threads with reply and resolve, checks, reviewers and Copilot, approve, merge. Stage 3
+  is the diff of the files with comments on lines. A Windows `desktopApp` on the same `shared` module comes
+  later. A stage needs a short plan
   and the owner's ok before code. What is built is listed in `docs/features.md`.
 - **Scale:** an account sees thousands of repositories. Never load a whole list to filter it on the client.
   Lists are paged, and search runs on GitHub.

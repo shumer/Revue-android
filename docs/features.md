@@ -24,7 +24,8 @@ What Revue for Android does today. Updated in the same commit as the feature it 
   requested) and "My pull requests" (open ones you opened), across all repositories, most recently updated
   first. Both come from GitHub search, so a classic token that is not authorized for an organization silently
   misses that organization; the empty "Waiting for review" screen says so.
-- A row shows the title, the repository and number, the author and when it last changed ("5m", "3h", "2d",
+- A row shows the author's avatar, the title, the repository and number, the author, up to three labels and
+  when it last changed ("5m", "3h", "2d",
   "6w", "1y"). Under them, each only when there is something to say: the state as a word for a draft, merged
   or closed pull request (an open one has none), the checks of the last commit (passed, failed, running), the
   review (approved, changes requested, review required), the number of comments, and the number of unresolved
@@ -37,9 +38,41 @@ What Revue for Android does today. Updated in the same commit as the feature it 
 
 ## Pull request
 
-A short screen for now, opened by a tap on a row: the title, the state, the author and when it last changed,
-the branches ("head into base", with the fork named when there is one), how many commits, files and lines
-changed, and the description as plain text. "Open on GitHub" opens the pull request in the browser.
+Opened by a tap on a row. One column, read from top to bottom:
+
+- **Header**: the title, the state, the author and when it last changed, the branches ("head into base", with
+  the fork named when there is one), how many commits, files and lines changed with the checks counted next
+  to them, and the labels.
+- **Open threads**: when review threads are unresolved, a line above everything else says how many, and "Show
+  the first" scrolls to the first of them.
+- **Reviewers** (open pull requests): Copilot first, with "Ask" and a choice of effort (Lite, Balanced, Max)
+  where GitHub offers Copilot for the repository, then the last verdict of each reviewer and the people whose
+  review is awaited. "Request review" opens a list of people who can be asked, filtered by login. A tap on an
+  awaited person takes the request back, after a confirmation. While a Copilot review is awaited the screen
+  checks for it by itself.
+- **Description** as Markdown. A first heading that only repeats the title is left out.
+- **Conversation**, oldest first: comments, reviews with their verdict, commits in blocks, and events in one
+  line each (force-pushed, labelled, review requested, and so on). The HTML that bots write (Copilot's
+  summary, folding sections) is shown as text and sections that fold.
+- **Threads** stand under the review they were written in. A thread shows the file and line, the last lines
+  of the hunk it was written on (added and removed lines tinted, long lines scroll sideways) and its
+  comments. "Reply" answers in the thread; "Resolve thread" and "Unresolve thread" change its state. A
+  resolved thread is folded to one line with "Show". Threads whose review is not on screen are listed after
+  the conversation under "Other threads".
+- **Checks** of the last commit: one line with the verdict and the counts, opening into the list of checks
+  with who ran each and how long it took. It opens by itself when something failed or is still running, and
+  running checks are read again every 15 seconds.
+- **Merge**: what stands in the way in words ("Merging is blocked", "This pull request is a draft", ...),
+  then "Merge..." with the methods the repository allows (the button names the method, and that tap is the
+  confirmation), "Convert to draft" or "Ready for review", "Close pull request" (asks first) or "Reopen pull
+  request", and after a merge "Delete branch" (asks first).
+- **Comment and review**: a box for a comment at the bottom, and "Review..." for a review with a summary:
+  comment, approve or request changes. A review that needs a summary says so and cannot be sent without one.
+- While a change is being sent a bar runs under the title and the buttons wait. A change GitHub refused is
+  shown in a dialog with GitHub's reason, and what was typed stays in its box.
+- A part that could not load (the conversation, the threads, the checks) says why in its place and has "Try
+  again"; the rest of the screen stays. "Reload" in the bar reads everything again. "Open on GitHub" is in the
+  menu.
 
 ## Appearance
 
@@ -47,8 +80,10 @@ Light and dark, following the phone. English only.
 
 ## Not built yet
 
-- The full pull request screen: conversation, threads with reply and resolve, checks, reviewers and Copilot,
-  approve, merge (stage 2).
-- The description rendered as Markdown, avatars, labels on rows, the count on "Waiting for review".
+- The diff of the files and comments on a line of it (stage 3). A thread can be answered, not started.
+- On the pull request: assignees, editing labels, milestone, projects, participants, subscription and lock;
+  mentions with suggestions while typing; a screen for one check with its log; Copilot's "show the last
+  review"; editing or deleting a comment; reactions; images inside Markdown.
+- The count on "Waiting for review".
 - Repositories and files, releases, notifications.
 - The Windows desktop app.

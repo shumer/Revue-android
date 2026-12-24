@@ -1,5 +1,6 @@
 package com.shumer.revue
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -69,6 +70,14 @@ data class PullRequestState(
     val hasRunningChecks: Boolean get() = checks.valueOrNull?.any { it.state == CheckState.PENDING } == true
 
     val mergeStanding: MergeStanding? get() = pullRequest.valueOrNull?.let { MergeStanding.of(it.mergeable, it.mergeableState) }
+}
+
+object Polling {
+    /**
+     * How often a running check, or a review awaited from Copilot, is looked at again. Two requests each
+     * time for the checks and one for Copilot, far from the rate limit.
+     */
+    val CHECKS_INTERVAL = 15.seconds
 }
 
 val <Value> Loadable<Value>.valueOrNull: Value? get() = (this as? Loadable.Loaded)?.value

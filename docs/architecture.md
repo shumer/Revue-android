@@ -110,7 +110,17 @@ and are used from the main thread only.
 - `AppState` holds what outlives a screen: the `AccountStore`, one `PagedStore` per account and queue (so
   coming back to a list shows its rows at once), and the coroutine scope loads run in. A load is launched in
   that scope, not in the scope of a composable: a load cancelled because its screen left composition would
-  leave the store saying "loading" for ever. The pull request screen is the exception, its state is its own.
+  leave the store saying "loading" for ever.
+- The pull request screen makes its own `PullRequestStore` (nothing else needs it) but still launches every
+  load and change in `AppState.scope`. It is split by part: `PullRequestScreen.kt` (the list and the comment
+  box), `Conversation.kt` (entries, events, threads with the hunk), `PullRequestCards.kt` (reviewers, checks,
+  merge, the sheets) and `MarkdownText.kt`. While it is on screen it asks the store every 15 seconds
+  (`Polling.CHECKS_INTERVAL`) to read running checks and an awaited Copilot review again; the store does
+  nothing when neither is the case.
+- Markdown is drawn by `MarkdownText`: `MarkdownContent` in `shared` first turns bot HTML into Markdown and
+  folding sections, then the renderer draws each block. Images inside Markdown are not loaded.
+- Avatars go through `Avatar` in `Common.kt`: a letter until the picture is there, and only `https` addresses
+  are loaded.
 - Navigation is a small stack in `MainActivity.kt` (queues, then "Add account" or a pull request on top), with
   the system Back popping it. The scroll positions of the queues are kept above the screens.
 - The activity handles rotation and the light and dark switch itself (`configChanges`), so Compose redraws
@@ -135,3 +145,8 @@ and are used from the main thread only.
 
 Gradle 8.11.1 through the wrapper, Kotlin 2.1.20, AGP 8.7.3, Compose Multiplatform 1.7.3, Ktor 3.0.3. All
 versions are in `gradle/libs.versions.toml`. minSdk 26, target and compile SDK 35.
+
+Two libraries beyond the platform ones, both Apache 2.0 and both pinned to the last release built for Compose
+Multiplatform 1.7 and Kotlin 2.1: Coil 3.1.0 (`coil-compose`, `coil-network-okhttp`) loads avatars, and
+`com.mikepenz:multiplatform-markdown-renderer-m3` 0.31.0 draws Markdown. Both are multiplatform, so the desktop
+app can use them too. Moving either forward means moving Compose and Kotlin with it.
