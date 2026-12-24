@@ -40,6 +40,7 @@ import com.shumer.revue.DiffParser
 import com.shumer.revue.Owner
 import com.shumer.revue.RelativeTime
 import com.shumer.revue.ReviewThread
+import com.shumer.revue.shownName
 import com.shumer.revue.TimelineEntry
 import com.shumer.revue.TimelineEvent
 import kotlin.time.Instant
@@ -57,7 +58,7 @@ private fun Byline(author: Owner?, action: String, actionColor: Color, date: Ins
     Row(verticalAlignment = Alignment.CenterVertically) {
         Avatar(author, avatar.dp)
         Spacer(Modifier.width(8.dp))
-        Text(author?.login ?: "ghost", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(author.shownName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(6.dp))
         Text(action, style = MaterialTheme.typography.labelLarge, color = actionColor, maxLines = 1)
         Spacer(Modifier.width(6.dp))
@@ -120,7 +121,7 @@ fun EventLine(event: TimelineEvent, now: Instant) {
         Avatar(event.actor, 20.dp)
         Spacer(Modifier.width(8.dp))
         Text(
-            "${event.actor?.login ?: "ghost"} ${event.text} · ${RelativeTime.describe(event.date, now)}",
+            "${event.actor.shownName} ${event.text} · ${RelativeTime.describe(event.date, now)}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -129,7 +130,7 @@ fun EventLine(event: TimelineEvent, now: Instant) {
 
 /** A thread on a line: where it is, the code it was written on, the comments, and reply and resolve. */
 @Composable
-fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions) {
+fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions, showCode: Boolean = true) {
     // A resolved thread starts folded; resolving one here folds it.
     var shown by remember(thread.id, thread.isResolved) { mutableStateOf(!thread.isResolved) }
     var replying by remember(thread.id) { mutableStateOf(false) }
@@ -144,19 +145,22 @@ fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                thread.path + thread.line?.let { ":$it" }.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // Under its own line of a diff the place is already on screen.
+            if (showCode) {
+                Text(
+                    thread.path + thread.line?.let { ":$it" }.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (thread.isOutdated) Tag("Outdated", LocalStateColors.current.pending)
             if (thread.isResolved) Tag("Resolved", LocalStateColors.current.merged)
         }
         if (!shown) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${first?.author?.login ?: "ghost"} · ${thread.replies.size} ${if (thread.replies.size == 1) "comment" else "comments"}",
+                    "${first?.author?.owner.shownName} · ${thread.replies.size} ${if (thread.replies.size == 1) "comment" else "comments"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -165,7 +169,7 @@ fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions) {
             }
             return@Column
         }
-        first?.diffHunk?.let { HunkTail(it) }
+        if (showCode) first?.diffHunk?.let { HunkTail(it) }
         for (comment in thread.replies) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Byline(comment.author?.owner, "", Color.Unspecified, comment.createdAt, now, avatar = 22)
@@ -203,7 +207,7 @@ fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions) {
 }
 
 @Composable
-private fun Tag(text: String, color: Color) {
+fun Tag(text: String, color: Color) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,

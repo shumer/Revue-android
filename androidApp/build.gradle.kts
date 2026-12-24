@@ -32,6 +32,8 @@ kotlin {
     sourceSets {
         all {
             languageSettings.optIn("kotlin.time.ExperimentalTime")
+            // The id of a pending comment is a Uuid, experimental like Instant.
+            languageSettings.optIn("kotlin.uuid.ExperimentalUuidApi")
             // Top bars, bottom sheets, pull to refresh and flow rows are still experimental in Material 3 1.3.
             languageSettings.optIn("androidx.compose.material3.ExperimentalMaterial3Api")
             languageSettings.optIn("androidx.compose.foundation.layout.ExperimentalLayoutApi")

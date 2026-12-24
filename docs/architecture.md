@@ -54,12 +54,13 @@ Every call goes through `GitHubClient` (`shared/.../GitHubClient.kt`), a port of
 | One pull request | `GET /repos/{owner}/{name}/pulls/{number}` |
 | Conversation | `GET .../issues/{number}/comments`, `.../pulls/{number}/reviews`, `.../pulls/{number}/commits`, `.../issues/{number}/events`, each up to 500 |
 | Review threads | GraphQL `repository.pullRequest.reviewThreads`, 50 a page, every page |
+| Changed files | `GET .../pulls/{number}/files`, 30 a page, a page when it is scrolled to |
 | Checks of the head commit | `GET .../commits/{sha}/check-runs` and `.../commits/{sha}/status`, 100 of each |
 | Where Copilot stands | GraphQL `repositoryCopilotCodeReviewSettings` and `reviewRequests` |
 | Merge methods of the repository | `GET /repos/{owner}/{name}` |
 | People to ask for a review | `GET .../assignees`, the first 100 |
 | Comment | `POST .../issues/{number}/comments` |
-| Review (comment, approve, request changes) | `POST .../pulls/{number}/reviews` with the commit on screen |
+| Review (comment, approve, request changes) | `POST .../pulls/{number}/reviews` with the commit on screen and the pending comments on lines |
 | Reply in a thread | `POST .../pulls/{number}/comments/{id}/replies` |
 | Resolve, unresolve a thread | GraphQL `resolveReviewThread`, `unresolveReviewThread` |
 | Close, reopen | `PATCH .../pulls/{number}` |
@@ -97,7 +98,11 @@ and are used from the main thread only.
   read the checks still gets the rest. The conversation is kept as GitHub sent it and the timeline is worked
   out from it together with the threads: a review without a summary is shown only when it started a thread
   (the link is `pullRequestReview.databaseId` of the first comment of a thread). Threads that belong to no
-  review on screen are listed after the conversation. Every change goes through one `send`, which lets one
+  review on screen are listed after the conversation. The changed files are a `PagedStore` of the store
+  (`files`), read only when the list is opened; a `ReviewFile` parses its patch once. Comments on lines are
+  kept in the state as `pending` and leave it when the review that carried them is accepted; a refused review
+  keeps them. The state finds the threads and pending comments of a line by its `DiffAnchor` (line and side),
+  and the threads of a file whose line is not in the diff any more. Every change goes through one `send`, which lets one
   change run at a time and keeps the last refusal for the screen to show; after a change the part it touched
   is read again.
 - Pure logic next to it, all with tests: `Timeline` (order, blocks of commits, wording and joining of events,
@@ -114,7 +119,10 @@ and are used from the main thread only.
 - The pull request screen makes its own `PullRequestStore` (nothing else needs it) but still launches every
   load and change in `AppState.scope`. It is split by part: `PullRequestScreen.kt` (the list and the comment
   box), `Conversation.kt` (entries, events, threads with the hunk), `PullRequestCards.kt` (reviewers, checks,
-  merge, the sheets) and `MarkdownText.kt`. While it is on screen it asks the store every 15 seconds
+  merge, the sheets), `FilesScreen.kt` (the list of files and the diff of one) and `MarkdownText.kt`.
+- The files and a diff are not screens of the navigation stack: they are shown by `PullRequestScreen` in
+  place of the conversation, with its own Back. That keeps one store, and with it the threads and the
+  pending comments, for the conversation and the diffs alike. While it is on screen it asks the store every 15 seconds
   (`Polling.CHECKS_INTERVAL`) to read running checks and an awaited Copilot review again; the store does
   nothing when neither is the case.
 - Markdown is drawn by `MarkdownText`: `MarkdownContent` in `shared` first turns bot HTML into Markdown and

@@ -29,6 +29,14 @@ data class CopilotReview(
     }
 }
 
+/** The name to sign what someone wrote with. Copilot's reviews come under a long bot login, shown as "Copilot". */
+val Owner?.shownName: String
+    get() = when (this?.login) {
+        null -> "ghost"
+        CopilotReview.LOGIN, CopilotReview.LOGIN.removeSuffix("[bot]") -> "Copilot"
+        else -> login
+    }
+
 /** GitHub answered a request for a Copilot review and did not take it. */
 data class CopilotReviewRefusal(
     /** GitHub's code for the reason, for example NO_QUOTA_REMAINING. Null when it gave none. */

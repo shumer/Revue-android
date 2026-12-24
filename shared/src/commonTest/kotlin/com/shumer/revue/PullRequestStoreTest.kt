@@ -549,4 +549,25 @@ class PullRequestStoreTest {
         val sent = transport.requests.last { it.method == "POST" && it.path.endsWith("/reviews") }
         assertEquals(2, (sent.json["comments"] as kotlinx.serialization.json.JsonArray).size)
     }
+
+    @Test
+    fun aReviewIsNotOfferedFromTheAuthorOrFromThoseAlreadyAsked() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson(extra = """, "requested_reviewers": [{"login": "Ann"}]"""))),
+            "/repos/octo/revue/assignees" to listOf(Reply(body = """[{"login": "ann"}, {"login": "bob"}, {"login": "Octo"}]""")),
+        )
+        val store = store(transport)
+        store.load()
+        assertNull(store.state.value.askableReviewers)
+        store.loadReviewerCandidates()
+        assertEquals(listOf("bob"), store.state.value.askableReviewers?.map { it.login })
+    }
+
+    @Test
+    fun copilotIsSignedShortAndAMissingAuthorIsAGhost() {
+        assertEquals("Copilot", Owner(CopilotReview.LOGIN).shownName)
+        assertEquals("Copilot", Owner("copilot-pull-request-reviewer").shownName)
+        assertEquals("mona", Owner("mona").shownName)
+        assertEquals("ghost", (null as Owner?).shownName)
+    }
 }

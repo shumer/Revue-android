@@ -67,6 +67,17 @@ data class PullRequestState(
         allThreads.filter { it.reviewId !in shown }
     }
 
+    /**
+     * The people a review can be asked of: not the author, whom GitHub refuses, and not those already asked.
+     * Null until the list is loaded.
+     */
+    val askableReviewers: List<Owner>?
+        get() {
+            val pull = pullRequest.valueOrNull
+            val taken = (pull?.requestedReviewers.orEmpty().map { it.login } + listOfNotNull(pull?.user?.login)).map { it.lowercase() }.toSet()
+            return reviewerCandidates.valueOrNull?.filter { it.login.lowercase() !in taken }
+        }
+
     /** The threads on one line of a file. */
     fun threads(at: DiffAnchor, path: String): List<ReviewThread> =
         allThreads.filter { it.path == path && it.line == at.line && it.diffSide == at.side }

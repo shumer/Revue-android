@@ -43,16 +43,20 @@ Opened by a tap on a row. One column, read from top to bottom:
 - **Header**: the title, the state, the author and when it last changed, the branches ("head into base", with
   the fork named when there is one), how many commits, files and lines changed with the checks counted next
   to them, and the labels.
+- **Files changed**: a line with the number of files (and of pending comments, see below) opens the list of
+  changed files.
 - **Open threads**: when review threads are unresolved, a line above everything else says how many, and "Show
   the first" scrolls to the first of them.
 - **Reviewers** (open pull requests): Copilot first, with "Ask" and a choice of effort (Lite, Balanced, Max)
   where GitHub offers Copilot for the repository, then the last verdict of each reviewer and the people whose
   review is awaited. "Request review" opens a list of people who can be asked, filtered by login. A tap on an
-  awaited person takes the request back, after a confirmation. While a Copilot review is awaited the screen
+  awaited person takes the request back, after a confirmation. The list leaves out the author and the people
+  already asked. While a Copilot review is awaited the screen
   checks for it by itself.
 - **Description** as Markdown. A first heading that only repeats the title is left out.
 - **Conversation**, oldest first: comments, reviews with their verdict, commits in blocks, and events in one
-  line each (force-pushed, labelled, review requested, and so on). The HTML that bots write (Copilot's
+  line each (force-pushed, labelled, review requested, and so on). Copilot is signed "Copilot", not with its
+  bot login. The HTML that bots write (Copilot's
   summary, folding sections) is shown as text and sections that fold.
 - **Threads** stand under the review they were written in. A thread shows the file and line, the last lines
   of the hunk it was written on (added and removed lines tinted, long lines scroll sideways) and its
@@ -67,12 +71,34 @@ Opened by a tap on a row. One column, read from top to bottom:
   confirmation), "Convert to draft" or "Ready for review", "Close pull request" (asks first) or "Reopen pull
   request", and after a merge "Delete branch" (asks first).
 - **Comment and review**: a box for a comment at the bottom, and "Review..." for a review with a summary:
-  comment, approve or request changes. A review that needs a summary says so and cannot be sent without one.
+  comment, approve or request changes. Requesting changes needs a summary; a comment review needs a summary
+  or at least one pending comment on a line. The sheet says what is missing and how many pending comments go
+  with the review.
 - While a change is being sent a bar runs under the title and the buttons wait. A change GitHub refused is
   shown in a dialog with GitHub's reason, and what was typed stays in its box.
 - A part that could not load (the conversation, the threads, the checks) says why in its place and has "Try
   again"; the rest of the screen stays. "Reload" in the bar reads everything again. "Open on GitHub" is in the
   menu.
+
+## Files changed
+
+- **The list**: the changed files, 30 at a time, the next 30 when the end scrolls into view. A row shows the
+  name whole with its folder under it, the added and removed lines, "Added", "Removed" or "Renamed from ..."
+  when the file was not simply edited, and how many unresolved threads and pending comments it has.
+- **The diff** of a file, opened by a tap: the hunks with one line number (the line in the new file, or in
+  the old one for a removed line), added and removed lines tinted. A long line wraps under its own code,
+  keeping its indentation, so nothing scrolls sideways. A file GitHub sends no diff for (binary, only renamed,
+  too large) says so.
+- **Comment on a line**: a tap on a line opens a box under it. "Add to review" keeps the comment as
+  **pending**: nothing is sent yet, and it can be deleted. Pending comments live only while the pull request
+  is open; leaving it with some asks first.
+- **Review** in the bar, with the number of pending comments, opens the same review sheet as on the
+  conversation. Sending it sends the summary and every pending comment in one request. If GitHub refuses, its
+  reason is shown and nothing is lost.
+- **Threads** that exist are shown under their line and can be replied to (sent at once), resolved and
+  reopened; resolved ones start folded. Threads whose line is no longer in the diff are listed under the
+  file.
+- A comment is attached to one line. Comments on several lines and suggestions are not built.
 
 ## Appearance
 
@@ -80,7 +106,7 @@ Light and dark, following the phone. English only.
 
 ## Not built yet
 
-- The diff of the files and comments on a line of it (stage 3). A thread can be answered, not started.
+- In a diff: syntax highlighting, comments on several lines, suggestions, line numbers of both sides at once.
 - On the pull request: assignees, editing labels, milestone, projects, participants, subscription and lock;
   mentions with suggestions while typing; a screen for one check with its log; Copilot's "show the last
   review"; editing or deleting a comment; reactions; images inside Markdown.

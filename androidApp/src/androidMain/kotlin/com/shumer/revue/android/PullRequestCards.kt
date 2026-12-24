@@ -217,12 +217,12 @@ private fun RequestReviewSheet(state: PullRequestState, act: Act, onDismiss: () 
                 Loadable.Idle, Loadable.Loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 is Loadable.Failed -> ErrorNotice("The list of people could not be loaded. ${ErrorText.describe(candidates.error)}", Modifier.padding(vertical = 8.dp))
                 is Loadable.Loaded -> LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(candidates.value.filter { it.login.contains(typed, ignoreCase = true) }, key = { it.login }) { person ->
+                    items(state.askableReviewers.orEmpty().filter { it.login.contains(typed, ignoreCase = true) }, key = { it.login }) { person ->
                         PersonRow(person, person.login, onClick = { ask(person.login) }) {}
                     }
                 }
             }
-            val listed = state.reviewerCandidates.valueOrNull.orEmpty().any { it.login.equals(typed, ignoreCase = true) }
+            val listed = state.askableReviewers.orEmpty().any { it.login.equals(typed, ignoreCase = true) }
             if (typed.isNotEmpty() && !listed) {
                 OutlinedButton(onClick = { ask(typed) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Ask $typed") }
             }
@@ -409,7 +409,8 @@ private fun MergeSheet(state: PullRequestState, pullRequest: PullRequest, act: A
 fun ReviewSheet(state: PullRequestState, act: Act, onDismiss: () -> Unit) {
     var event by remember { mutableStateOf(ReviewEvent.COMMENT) }
     var summary by remember { mutableStateOf("") }
-    val problem = ReviewRules.problem(event, summary)
+    val pending = state.pending.size
+    val problem = ReviewRules.problem(event, summary, pending)
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -424,6 +425,14 @@ fun ReviewSheet(state: PullRequestState, act: Act, onDismiss: () -> Unit) {
                 }
             }
             OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("Summary") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            if (pending > 0) {
+                Text(
+                    if (pending == 1) "1 pending comment on a line is sent with it." else "$pending pending comments on lines are sent with it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             problem?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }

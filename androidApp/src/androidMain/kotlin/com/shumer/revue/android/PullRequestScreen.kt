@@ -58,7 +58,14 @@ import com.shumer.revue.Polling
 import com.shumer.revue.PullRequest
 import com.shumer.revue.PullRequestBody
 import com.shumer.revue.PullRequestRef
+import com.shumer.revue.PagedState
 import com.shumer.revue.PullRequestState
+import com.shumer.revue.ReviewFile
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.draw.clip
 import com.shumer.revue.PullRequestStatus
 import com.shumer.revue.PullRequestStore
 import com.shumer.revue.RelativeTime
@@ -69,7 +76,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** How many list items stand before the conversation. "Show the first" counts from here. */
-private const val ITEMS_BEFORE_TIMELINE = 4
+private const val ITEMS_BEFORE_TIMELINE = 5
+
+/** What of the pull request is on screen. The files and a diff are opened on top of the conversation. */
+private sealed interface Showing {
+    data object Conversation : Showing
+    data object Files : Showing
+    data class File(val path: String) : Showing
+}
 
 /** A pull request in full: what it is, who reviews it, the conversation with its threads, the checks, and merging. */
 @Composable
@@ -81,6 +95,25 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
     val act: Act = { change -> store?.let { app.scope.launch { it.change() } } }
     val uriHandler = LocalUriHandler.current
     var menu by remember { mutableStateOf(false) }
+    val files by (store?.files?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(PagedState<ReviewFile>()) }).collectAsState()
+    var showing by remember(store) { mutableStateOf<Showing>(Showing.Conversation) }
+    var reviewing by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    val openFile = (showing as? Showing.File)?.let { shown -> files.items.firstOrNull { it.path == shown.path } }
+    // Kept here, above the parts, so each is where it was after a look at another.
+    val conversationList = rememberLazyListState()
+    val filesList = rememberLazyListState()
+    val reloadFiles: () -> Unit = { store?.let { app.scope.launch { it.files.reload() } } }
+
+    fun back() {
+        when (showing) {
+            is Showing.File -> showing = Showing.Files
+            Showing.Files -> showing = Showing.Conversation
+            // Pending comments live only while the pull request is open, so leaving with some asks first.
+            Showing.Conversation -> if (state.pending.isEmpty()) onBack() else leaving = true
+        }
+    }
+    BackHandler { back() }
 
     LaunchedEffect(store) {
         act { load() }
@@ -100,10 +133,31 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("${ref.repository} #${ref.number}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    title = {
+                        val title = when (showing) {
+                            Showing.Conversation -> "${ref.repository} #${ref.number}"
+                            Showing.Files -> "Files changed"
+                            is Showing.File -> openFile?.name.orEmpty()
+                        }
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
                     actions = {
-                        IconButton(onClick = { act { load() } }) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+                        if (showing != Showing.Conversation) {
+                            val pending = state.pending.size
+                            TextButton(onClick = { reviewing = true }, enabled = state.pullRequest is Loadable.Loaded) {
+                                // Short, so the name of the file keeps its room in the bar.
+                                Text(if (pending == 0) "Review" else "Review ($pending)")
+                            }
+                        }
+                        IconButton(onClick = {
+                            if (showing == Showing.Conversation) {
+                                act { load() }
+                            } else {
+                                reloadFiles()
+                                act { loadThreads() }
+                            }
+                        }) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
@@ -133,8 +187,51 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
                 modifier = body,
             )
             pullRequest == null || store == null -> Box(body, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else -> PullRequestContent(state, pullRequest, store, act, body.imePadding())
+            else -> {
+                val threadActions = ThreadActions(
+                    isSending = state.isSending,
+                    reply = { text, thread, done -> act { if (reply(text, thread)) done() } },
+                    setResolved = { resolved, thread -> act { setResolved(resolved, thread) } },
+                )
+                when {
+                    showing == Showing.Files -> FilesList(
+                        files = files,
+                        state = state,
+                        total = pullRequest.changedFiles,
+                        listState = filesList,
+                        onReload = reloadFiles,
+                        onLoadMore = { app.scope.launch { store.files.loadMore() } },
+                        onOpen = { showing = Showing.File(it.path) },
+                        modifier = body,
+                    )
+                    openFile != null -> FileDiff(
+                        file = openFile,
+                        state = state,
+                        now = remember(state) { Clock.System.now() },
+                        actions = threadActions,
+                        onAddPending = { text, anchor -> store.addPending(text, anchor, openFile.path) },
+                        onRemovePending = store::removePending,
+                        modifier = body.imePadding(),
+                    )
+                    else -> PullRequestContent(
+                        state, pullRequest, store, act, threadActions, conversationList,
+                        onFiles = { showing = Showing.Files }, onReview = { reviewing = true }, modifier = body.imePadding(),
+                    )
+                }
+            }
         }
+    }
+
+    if (reviewing) ReviewSheet(state, act, onDismiss = { reviewing = false })
+    if (leaving) {
+        val count = state.pending.size
+        ConfirmDialog(
+            title = "Leave without sending?",
+            text = if (count == 1) "1 pending comment is dropped." else "$count pending comments are dropped.",
+            confirm = "Leave",
+            onConfirm = onBack,
+            onDismiss = { leaving = false },
+        )
     }
 
     state.actionError?.let { error ->
@@ -148,17 +245,21 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
 }
 
 @Composable
-private fun PullRequestContent(state: PullRequestState, pullRequest: PullRequest, store: PullRequestStore, act: Act, modifier: Modifier) {
-    val listState = rememberLazyListState()
+private fun PullRequestContent(
+    state: PullRequestState,
+    pullRequest: PullRequest,
+    store: PullRequestStore,
+    act: Act,
+    threadActions: ThreadActions,
+    listState: LazyListState,
+    onFiles: () -> Unit,
+    onReview: () -> Unit,
+    modifier: Modifier,
+) {
     val scroll = rememberCoroutineScope()
     val now = remember(state) { Clock.System.now() }
     val timeline = state.timeline
     val isOpen = pullRequest.status == PullRequestStatus.OPEN || pullRequest.status == PullRequestStatus.DRAFT
-    val threadActions = ThreadActions(
-        isSending = state.isSending,
-        reply = { text, thread, done -> act { if (reply(text, thread)) done() } },
-        setResolved = { resolved, thread -> act { setResolved(resolved, thread) } },
-    )
 
     LazyColumn(
         state = listState,
@@ -167,6 +268,7 @@ private fun PullRequestContent(state: PullRequestState, pullRequest: PullRequest
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "header") { Header(state, pullRequest, now) }
+        item(key = "files") { FilesEntry(pullRequest, state.pending.size, onFiles) }
         item(key = "open-threads") {
             val open = state.openThreads
             if (open.isNotEmpty() && timeline != null) {
@@ -239,7 +341,34 @@ private fun PullRequestContent(state: PullRequestState, pullRequest: PullRequest
 
         item(key = "checks") { ChecksSection(state.checks) }
         item(key = "merge") { MergeSection(state, pullRequest, store, act) }
-        item(key = "comment") { CommentBox(state, act) }
+        item(key = "comment") { CommentBox(state, act, onReview) }
+    }
+}
+
+/** The way to the changed files and their diffs. */
+@Composable
+private fun FilesEntry(pullRequest: PullRequest, pending: Int, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Files changed", style = MaterialTheme.typography.titleSmall)
+            val notes = listOfNotNull(
+                pullRequest.changedFiles?.let { if (it == 1) "1 file" else "$it files" },
+                pending.takeIf { it > 0 }?.let { if (it == 1) "1 pending comment" else "$it pending comments" },
+            )
+            if (notes.isNotEmpty()) {
+                Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -309,9 +438,8 @@ private fun changeSummary(pullRequest: PullRequest): String? {
 
 /** A comment on the pull request as a whole, and the way to a review. */
 @Composable
-private fun CommentBox(state: PullRequestState, act: Act) {
+private fun CommentBox(state: PullRequestState, act: Act, onReview: () -> Unit) {
     var text by remember { mutableStateOf("") }
-    var reviewing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 16.dp)) {
         OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Add a comment") }, minLines = 3, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -321,8 +449,7 @@ private fun CommentBox(state: PullRequestState, act: Act) {
                 enabled = text.isNotBlank() && !state.isSending,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text("Comment") }
-            OutlinedButton(onClick = { reviewing = true }, enabled = !state.isSending, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Review...") }
+            OutlinedButton(onClick = onReview, enabled = !state.isSending, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Review...") }
         }
     }
-    if (reviewing) ReviewSheet(state, act, onDismiss = { reviewing = false })
 }

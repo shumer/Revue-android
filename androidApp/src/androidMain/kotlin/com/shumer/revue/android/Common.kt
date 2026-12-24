@@ -1,5 +1,8 @@
 package com.shumer.revue.android
 
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import com.shumer.revue.ErrorText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +56,22 @@ fun MessageState(title: String, text: String, modifier: Modifier = Modifier, act
 }
 
 /** A failure shown next to content that stays on screen. */
+/**
+ * The end of a paged list while GitHub has more: it asks for the next page when it scrolls into view,
+ * and says why when that page failed.
+ */
+@Composable
+fun NextPage(error: Throwable?, itemCount: Int, onLoadMore: () -> Unit) {
+    if (error == null) {
+        LaunchedEffect(itemCount) { onLoadMore() }
+        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        }
+    } else {
+        MessageState("Could not load more", ErrorText.describe(error), Modifier.fillMaxWidth(), action = "Try again", onAction = onLoadMore)
+    }
+}
+
 @Composable
 fun ErrorNotice(text: String, modifier: Modifier = Modifier) {
     Text(

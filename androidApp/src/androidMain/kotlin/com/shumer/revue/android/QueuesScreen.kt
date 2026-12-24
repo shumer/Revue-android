@@ -171,24 +171,7 @@ private fun QueueList(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     if (state.hasNext) {
-                        item {
-                            val moreError = state.moreError
-                            if (moreError == null) {
-                                // Shown when the end of the list scrolls into view, which is when the next page is wanted.
-                                LaunchedEffect(state.items.size) { app.scope.launch { store.loadMore() } }
-                                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                                }
-                            } else {
-                                MessageState(
-                                    title = "Could not load more",
-                                    text = ErrorText.describe(moreError),
-                                    action = "Try again",
-                                    onAction = { app.scope.launch { store.loadMore() } },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
+                        item { NextPage(state.moreError, state.items.size) { app.scope.launch { store.loadMore() } } }
                     }
                 }
             }
