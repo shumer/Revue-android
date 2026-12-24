@@ -5,8 +5,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
-/** All checks of a commit rolled into one. */
-enum class CheckState { SUCCESS, FAILURE, PENDING }
 
 /** Where the review of a pull request stands, for a row of a list. */
 enum class ReviewStanding {

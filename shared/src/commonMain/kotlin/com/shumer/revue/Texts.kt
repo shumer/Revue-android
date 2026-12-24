@@ -16,7 +16,21 @@ object ErrorText {
             "Could not reach GitHub. Check the connection and try again."
         is GitHubError.GraphQL ->
             "GitHub refused this: ${error.message}"
+        is CopilotReviewRefusal -> when (error.reason) {
+            "NO_QUOTA_REMAINING" -> "Your Copilot code review quota is used up."
+            "REQUEST_CONFLICT" -> "Copilot is already asked to review this pull request."
+            "REPOSITORY_INELIGIBLE" -> "This repository does not get Copilot code reviews."
+            "APP_NOT_INSTALLED" -> "The Copilot code review app is not installed for this repository."
+            "ACTOR_INELIGIBLE" -> "Your account cannot ask Copilot for a code review."
+            "LICENSED_ORGANIZATION_UNAVAILABLE" -> "The organization that provides your Copilot licence is unavailable."
+            else -> "GitHub did not start a Copilot review${error.reason?.let { " ($it)" }.orEmpty()}."
+        }
         is GitHubError.Http -> when {
+            // 405 is "not mergeable right now", 409 is "the branch changed since you looked".
+            error.status == 405 || error.status == 409 ->
+                error.message?.let { "GitHub refused to merge: $it" } ?: "GitHub refused to merge. Reload and check the pull request."
+            // 422 is how GitHub refuses a change it understood: approving your own pull request, for one.
+            error.status == 422 -> error.message?.let { "GitHub refused this: $it" } ?: "GitHub refused this request."
             error.status == 404 ->
                 "GitHub says this does not exist. For a private repository that usually means the token has no access to it."
             error.message != null -> "GitHub answered ${error.status}: ${error.message}"

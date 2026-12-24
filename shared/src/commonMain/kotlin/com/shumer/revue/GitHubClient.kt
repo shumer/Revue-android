@@ -129,6 +129,32 @@ class GitHubClient(
         return Page(response.value, hasNextPage(link), lastPage(link) ?: page)
     }
 
+    /** Every page of a list, in order, up to `maxPages` of them. `hasNext` then says that GitHub has more. */
+    suspend fun <Item> listAll(
+        path: String,
+        query: List<Pair<String, String>> = emptyList(),
+        maxPages: Int = 5,
+        itemSerializer: KSerializer<Item>,
+    ): Page<Item> {
+        val items = mutableListOf<Item>()
+        var page = 1
+        while (true) {
+            val next = list(path, query, page, itemSerializer = itemSerializer)
+            items += next.items
+            if (!next.hasNext || page >= maxPages) return Page(items, next.hasNext, next.pageCount)
+            page += 1
+        }
+    }
+
+    /** Sends a change to GitHub and decodes the answer. Never cached, never repeated. */
+    suspend fun <Value> send(method: String, path: String, body: JsonObject, serializer: KSerializer<Value>): Value =
+        json.decodeFromString(serializer, perform(path, emptyList(), accept = "application/vnd.github+json", method = method, body = body.toString()).body)
+
+    /** Sends a change whose answer carries nothing we use, or no body at all (204). */
+    suspend fun send(method: String, path: String, body: JsonObject? = null) {
+        perform(path, emptyList(), accept = "application/vnd.github+json", method = method, body = body?.toString())
+    }
+
     /** One page of a search endpoint, most recently updated first. */
     suspend fun <Item> search(
         kind: String,
@@ -195,6 +221,13 @@ class GitHubClient(
 
         // GitHub sends far more fields than the app models, and adds new ones.
         internal val json = Json { ignoreUnknownKeys = true }
+
+        /** "owner/name" taken apart, for GraphQL, which wants the two separately. */
+        internal fun ownerAndName(repository: String): Pair<String, String> {
+            val parts = repository.split("/")
+            if (parts.size != 2 || parts.any { it.isEmpty() }) throw GitHubError.InvalidResponse
+            return parts[0] to parts[1]
+        }
 
         internal fun hasNextPage(linkHeader: String?): Boolean =
             linkHeader?.split(",")?.any { it.contains("rel=\"next\"") } ?: false

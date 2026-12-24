@@ -34,7 +34,12 @@ Every call goes through `GitHubClient` (`shared/.../GitHubClient.kt`), a port of
 - **Conditional requests.** A `GET` whose answer carried an `ETag` is kept in memory, per client and so per
   account (300 entries, bodies up to 2 MB). The next identical `GET` sends `If-None-Match`, and a `304`,
   which does not count against the rate limit, returns the kept body.
-- **GraphQL** is used only where REST has nothing: the signals of list rows. On GitHub Enterprise Server REST
+- **Changes.** `send` sends a `POST`, `PATCH`, `PUT` or `DELETE` with a JSON body built by hand, in the snake
+  case GitHub wants. A change is never conditional, never cached and never repeated.
+- **Long lists.** `listAll` reads a list page after page, up to five pages of 100, and says when GitHub has
+  more. A page that fails fails the whole list: half a conversation is not shown as all of it.
+- **GraphQL** is used only where REST has nothing: the signals of list rows, review threads, draft and ready,
+  Copilot as a reviewer. On GitHub Enterprise Server REST
   lives under `/api/v3` and GraphQL under `/api/graphql`, so the `v3` segment is dropped for it.
 
 ### Endpoints in use
@@ -47,6 +52,22 @@ Every call goes through `GitHubClient` (`shared/.../GitHubClient.kt`), a port of
 | My pull requests | `GET /search/issues?q=is:pr is:open author:@me archived:false&sort=updated` |
 | Checks, review, comments and open threads of the rows | GraphQL `nodes(ids:)` on `PullRequest`, one request per page |
 | One pull request | `GET /repos/{owner}/{name}/pulls/{number}` |
+| Conversation | `GET .../issues/{number}/comments`, `.../pulls/{number}/reviews`, `.../pulls/{number}/commits`, `.../issues/{number}/events`, each up to 500 |
+| Review threads | GraphQL `repository.pullRequest.reviewThreads`, 50 a page, every page |
+| Checks of the head commit | `GET .../commits/{sha}/check-runs` and `.../commits/{sha}/status`, 100 of each |
+| Where Copilot stands | GraphQL `repositoryCopilotCodeReviewSettings` and `reviewRequests` |
+| Merge methods of the repository | `GET /repos/{owner}/{name}` |
+| People to ask for a review | `GET .../assignees`, the first 100 |
+| Comment | `POST .../issues/{number}/comments` |
+| Review (comment, approve, request changes) | `POST .../pulls/{number}/reviews` with the commit on screen |
+| Reply in a thread | `POST .../pulls/{number}/comments/{id}/replies` |
+| Resolve, unresolve a thread | GraphQL `resolveReviewThread`, `unresolveReviewThread` |
+| Close, reopen | `PATCH .../pulls/{number}` |
+| Draft, ready for review | GraphQL `convertPullRequestToDraft`, `markPullRequestReadyForReview` |
+| Merge | `PUT .../pulls/{number}/merge` with the method and the commit on screen |
+| Delete the branch | `DELETE .../git/refs/heads/{branch}` |
+| Ask for a review, take it back | `POST`, `DELETE .../pulls/{number}/requested_reviewers` |
+| Ask Copilot for a review | GraphQL `requestCopilotCodeReview` |
 
 Both queues go through search, so a classic token that is not authorized for an organization silently misses
 that organization. A failure of the signals request only leaves the marks out; the list is still shown.
@@ -71,6 +92,18 @@ and are used from the main thread only.
   that was overtaken by a newer one. Rows are de-duplicated by key, because a search can return a row again
   on the next page.
 - `Loadable` is the state of one fetched thing: idle, loading, loaded, failed.
+- `PullRequestStore` is the pull request screen: one `PullRequestState` with the pull request, the
+  conversation, the threads, the checks and Copilot, each a `Loadable` of its own, so a token that may not
+  read the checks still gets the rest. The conversation is kept as GitHub sent it and the timeline is worked
+  out from it together with the threads: a review without a summary is shown only when it started a thread
+  (the link is `pullRequestReview.databaseId` of the first comment of a thread). Threads that belong to no
+  review on screen are listed after the conversation. Every change goes through one `send`, which lets one
+  change run at a time and keeps the last refusal for the screen to show; after a change the part it touched
+  is read again.
+- Pure logic next to it, all with tests: `Timeline` (order, blocks of commits, wording and joining of events,
+  the last verdict of each reviewer), `CheckSummary` and `Check.current` (a run that was run again does not
+  count), `MergeStanding`, `ReviewRules`, `DiffParser` (the last lines of the hunk a thread was written on),
+  `MarkdownContent` (the HTML bots write turned into Markdown and folding sections).
 
 ## The Android app
 

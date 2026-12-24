@@ -81,6 +81,27 @@ class GitHubClientTest {
     }
 
     @Test
+    fun aLongListIsReadPageByPageUpToTheLimit() = runTest {
+        val next = """<https://api.github.com/x?per_page=100&page=2>; rel="next""""
+        val transport = StubTransport.sequences(
+            "/x" to listOf(Reply(headers = mapOf("Link" to next), body = "[1]"), Reply(headers = mapOf("Link" to next), body = "[2]"), Reply(body = "[3]")),
+        )
+        val all = client(transport).listAll("x", itemSerializer = Int.serializer())
+        assertEquals(listOf(1, 2, 3), all.items)
+        assertFalse(all.hasNext)
+        assertEquals(listOf("1", "2", "3"), transport.requests.map { it.queryValue("page") })
+
+        // A list that never ends stops at the limit and says that there is more.
+        val endless = StubTransport.replies("/x" to Reply(headers = mapOf("Link" to next), body = "[1]"))
+        val cut = client(endless).listAll("x", itemSerializer = Int.serializer())
+        assertTrue(cut.items.size == 5 && cut.hasNext && endless.requests.size == 5)
+
+        // A page that fails fails the whole list: half a conversation is not shown as all of it.
+        val broken = StubTransport.sequences("/x" to listOf(Reply(headers = mapOf("Link" to next), body = "[1]"), Reply(status = 502)))
+        assertFailsWith<GitHubError> { client(broken).listAll("x", itemSerializer = Int.serializer()) }
+    }
+
+    @Test
     fun anUnchangedAnswerIsReusedFromTheCache() = runTest {
         val transport = StubTransport.sequences(
             "/user" to listOf(Reply(headers = mapOf("ETag" to "\"v1\""), body = userBody), Reply(status = 304, body = "")),

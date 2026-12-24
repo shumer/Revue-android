@@ -29,3 +29,10 @@ class StubTransport private constructor(private val replies: MutableMap<String, 
 typealias Reply = StubTransport.Reply
 
 fun HttpRequest.queryValue(name: String): String? = query.firstOrNull { it.first == name }?.second
+
+/** The JSON body of a request, for checking what a change sent. */
+val HttpRequest.json: kotlinx.serialization.json.JsonObject
+    get() = kotlinx.serialization.json.Json.parseToJsonElement(body!!) as kotlinx.serialization.json.JsonObject
+
+fun kotlinx.serialization.json.JsonObject.text(key: String): String? =
+    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content

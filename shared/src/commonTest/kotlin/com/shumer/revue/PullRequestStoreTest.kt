@@ -1,0 +1,473 @@
+package com.shumer.revue
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.coroutines.test.runTest
+
+class PullRequestStoreTest {
+    private val ref = PullRequestRef("octo/revue", 7)
+
+    private fun pullJson(extra: String = "", state: String = "open", mergedAt: String = "null", repo: String = "octo/revue") = """
+        {"number": 7, "node_id": "PR_7", "title": "Add pager", "state": "$state", "draft": false, "user": {"login": "octo"}, "body": "Text",
+         "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-02T10:00:00Z", "merged_at": $mergedAt,
+         "html_url": "https://github.com/octo/revue/pull/7", "labels": [],
+         "head": {"ref": "pager", "sha": "abc", "repo": {"full_name": "$repo"}}, "base": {"ref": "main", "sha": "def"}$extra}
+    """
+
+    private fun review(id: Int, state: String, body: String = "", at: String? = "2026-12-01T12:00:00Z", by: String = "b") =
+        """{"id": $id, "user": {"login": "$by"}, "body": "$body", "state": "$state", "submitted_at": ${at?.let { "\"$it\"" }}, "html_url": "https://github.com/r/$id"}"""
+
+    private fun commit(sha: String, at: String?) =
+        """{"sha": "$sha", "commit": {"message": "Change $sha\n\nMore", "author": {"name": "A", "date": ${at?.let { "\"$it\"" }}}}, "author": null, "html_url": "https://github.com/c/$sha"}"""
+
+    private fun event(id: Int, kind: String, at: String, extra: String = "", by: String = "a") =
+        """{"id": $id, "event": "$kind", "actor": {"login": "$by"}, "created_at": "$at"$extra}"""
+
+    private fun thread(id: String, resolved: Boolean = false, review: Int? = null) = """
+        {"id": "$id", "isResolved": $resolved, "isOutdated": false, "path": "a.swift", "line": 11, "diffSide": "RIGHT", "viewerCanResolve": true,
+         "viewerCanUnresolve": true, "comments": {"nodes": [{"databaseId": 11, "body": "Why?", "createdAt": "2026-12-01T10:00:00Z",
+         "url": "https://github.com/c/$id", "author": {"login": "a"}, "pullRequestReview": ${review?.let { """{"databaseId": $it}""" }}}]}}
+    """
+
+    private fun threadsJson(vararg nodes: String, next: String? = null) =
+        """{"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": ${next != null}, "endCursor": ${next?.let { "\"$it\"" }}}, "nodes": [${nodes.joinToString(",")}]}}}}}"""
+
+    private val noCopilot = """{"data": {"repository": {"repositoryCopilotCodeReviewSettings": null, "pullRequest": {"reviewRequests": {"nodes": []}}}}}"""
+
+    /** A pull request with nothing in it; a test replaces the parts it is about. */
+    private fun replies(vararg changed: Pair<String, List<Reply>>, repository: String = "octo/revue"): StubTransport {
+        val base = mapOf(
+            "/repos/$repository/pulls/7" to listOf(Reply(body = pullJson(repo = repository))),
+            "/repos/$repository/issues/7/comments" to listOf(Reply(body = "[]")),
+            "/repos/$repository/pulls/7/reviews" to listOf(Reply(body = "[]")),
+            "/repos/$repository/pulls/7/commits" to listOf(Reply(body = "[]")),
+            "/repos/$repository/issues/7/events" to listOf(Reply(body = "[]")),
+            "/repos/$repository/commits/abc/check-runs" to listOf(Reply(body = """{"check_runs": []}""")),
+            "/repos/$repository/commits/abc/status" to listOf(Reply(body = """{"statuses": []}""")),
+            // Threads first, then Copilot: the order the store asks in.
+            "/graphql" to listOf(Reply(body = threadsJson()), Reply(body = noCopilot)),
+        )
+        return StubTransport.sequences(*(base + changed.toMap()).toList().toTypedArray())
+    }
+
+    private fun store(transport: StubTransport, repository: String = "octo/revue") =
+        PullRequestStore(PullRequestRef(repository, 7), GitHubClient(token = "t", transport = transport))
+
+    @Test
+    fun timelineMergesByDateAndDropsWhatIsNotConversation() = runTest {
+        val comments = """[{"id": 1, "user": {"login": "a"}, "body": "Later", "created_at": "2026-12-01T13:00:00Z", "html_url": "https://github.com/c/1"}]"""
+        val reviews = listOf(
+            review(2, "APPROVED"), review(3, "COMMENTED"), review(4, "COMMENTED", body = "Summary", at = "2026-12-01T11:00:00Z"),
+            review(5, "PENDING", at = null), review(6, "CHANGES_REQUESTED", at = "2026-12-01T14:00:00Z"),
+        )
+        val commits = listOf(
+            commit("a1", "2026-12-01T09:00:00Z"), commit("a2", "2026-12-01T09:30:00Z"), commit("a3", "2026-12-01T13:30:00Z"), commit("a0", null),
+        )
+        val transport = replies(
+            "/repos/octo/revue/issues/7/comments" to listOf(Reply(body = comments)),
+            "/repos/octo/revue/pulls/7/reviews" to listOf(Reply(body = "[${reviews.joinToString(",")}]")),
+            "/repos/octo/revue/pulls/7/commits" to listOf(Reply(body = "[${commits.joinToString(",")}]")),
+        )
+        val store = store(transport)
+        store.load()
+
+        val state = store.state.value
+        assertEquals("Add pager", state.pullRequest.valueOrNull?.title)
+        // Commits with nothing between them are one block, and a commit without a date goes first.
+        assertEquals(listOf("commits-a0", "review-4", "review-2", "comment-1", "commits-a3", "review-6"), state.timeline?.map { it.id })
+        val first = state.timeline?.first() as TimelineItem.Commits
+        assertEquals(listOf("a0", "a1", "a2"), first.commits.map { it.sha })
+        assertEquals("Change a0", first.commits.first().title)
+        // The last word of the reviewer stands.
+        assertEquals(listOf(ReviewVerdict(Owner("b"), approved = false)), state.verdicts)
+        assertFalse(state.conversation.valueOrNull!!.isCut)
+    }
+
+    @Test
+    fun aReviewWithoutASummaryIsShownOnlyForTheThreadsItStarted() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7/reviews" to listOf(Reply(body = "[${review(3, "COMMENTED")}, ${review(4, "COMMENTED")}]")),
+            "/graphql" to listOf(
+                Reply(body = threadsJson(thread("T1", review = 3), next = "c1")),
+                Reply(body = threadsJson(thread("T2", resolved = true, review = 3), thread("T3", review = 99), thread("T4"))),
+                Reply(body = noCopilot),
+            ),
+        )
+        val store = store(transport)
+        // The threads are read before the store is asked for Copilot, so the answers come in this order.
+        store.loadThreads()
+        store.loadConversation()
+
+        val state = store.state.value
+        assertEquals(listOf("review-3"), state.timeline?.map { it.id })
+        assertEquals(listOf("T1", "T2"), state.threads(startedBy = 3).map { it.id })
+        assertTrue(state.threads(startedBy = 7).isEmpty())
+        // A thread of a review that is not in the conversation, and one tied to no review, are not lost.
+        assertEquals(listOf("T3", "T4"), state.looseThreads.map { it.id })
+        assertEquals(listOf("T1", "T3", "T4"), state.openThreads.map { it.id })
+        // The second page was asked for with the cursor of the first.
+        assertTrue(transport.requests.filter { it.path == "/graphql" }[1].body!!.contains(""""after":"c1""""))
+    }
+
+    @Test
+    fun eventsAreWordedPlacedByTimeAndUnknownOnesLeftOut() = runTest {
+        val events = listOf(
+            event(1, "review_requested", "2026-12-01T10:00:00Z", """, "requested_reviewer": {"login": "b"}"""),
+            event(2, "review_requested", "2026-12-01T10:00:01Z", """, "requested_team": {"name": "core"}"""),
+            event(3, "review_request_removed", "2026-12-01T10:00:02Z", """, "requested_reviewer": {"login": "b"}"""),
+            event(4, "labeled", "2026-12-01T10:00:03Z", """, "label": {"name": "bug", "color": "ff0000"}"""),
+            event(5, "unlabeled", "2026-12-01T10:00:04Z", """, "label": {"name": "bug", "color": "ff0000"}"""),
+            event(6, "renamed", "2026-12-01T10:00:05Z", """, "rename": {"from": "Old", "to": "New"}"""),
+            event(7, "head_ref_force_pushed", "2026-12-01T10:00:06Z"),
+            event(8, "assigned", "2026-12-01T10:00:07Z", """, "assignee": {"login": "c"}"""),
+            event(9, "closed", "2026-12-01T10:00:08Z"),
+            event(10, "reopened", "2026-12-01T10:00:09Z"),
+            event(11, "subscribed", "2026-12-01T10:00:10Z"),
+            // A label event that lost its label has nothing to say.
+            event(12, "labeled", "2026-12-01T10:00:11Z"),
+            event(13, "merged", "2026-12-01T15:00:00Z"),
+            event(14, "closed", "2026-12-01T15:00:01Z"),
+            event(15, "head_ref_deleted", "2026-12-01T15:00:30Z"),
+        )
+        val next = """<https://api.github.com/repos/octo/revue/issues/7/events?per_page=100&page=2>; rel="next""""
+        val transport = replies(
+            "/repos/octo/revue/issues/7/comments" to listOf(
+                Reply(body = """[{"id": 1, "user": {"login": "a"}, "body": "Hi", "created_at": "2026-12-01T13:00:00Z", "html_url": "https://github.com/c/1"}]"""),
+            ),
+            "/repos/octo/revue/pulls/7/commits" to listOf(Reply(body = "[${commit("a1", "2026-12-01T09:00:00Z")}]")),
+            "/repos/octo/revue/issues/7/events" to listOf(Reply(headers = mapOf("Link" to next), body = "[${events.joinToString(",")}]")),
+        )
+        val store = store(transport)
+        store.loadConversation()
+
+        val items = store.state.value.timeline.orEmpty()
+        assertEquals(
+            listOf("commits-a1", "event-1", "event-3", "event-4", "event-5", "event-6", "event-7", "event-8", "event-9", "event-10", "comment-1", "event-13", "event-15"),
+            items.map { it.id }.distinct(),
+        )
+        assertEquals(
+            listOf(
+                "requested a review from b and the team core", "removed the review request for b", "added the label bug", "removed the label bug",
+                "changed the title from \"Old\" to \"New\"", "force-pushed the branch", "assigned c", "closed this pull request",
+                "reopened this pull request", "merged this pull request", "deleted the branch",
+            ),
+            items.mapNotNull { (it as? TimelineItem.Event)?.event?.text }.distinct(),
+        )
+        // The events list never ends in this stub, so the conversation says that it is cut.
+        assertTrue(store.state.value.conversation.valueOrNull!!.isCut)
+        assertTrue(Timeline.events(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun eventsOfOneKindByOnePersonAtOnceReadAsOne() {
+        fun decode(json: String) = GitHubClient.json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(IssueEvent.serializer()), json)
+        val json = "[" + listOf(
+            event(1, "review_requested", "2026-12-01T10:00:00Z", """, "requested_reviewer": {"login": "b"}"""),
+            event(2, "review_requested", "2026-12-01T10:00:01Z", """, "requested_reviewer": {"login": "c"}"""),
+            event(3, "review_requested", "2026-12-01T10:00:02Z", """, "requested_reviewer": {"login": "d"}"""),
+            // Later than a minute after the last one: a request of its own.
+            event(4, "review_requested", "2026-12-01T10:05:00Z", """, "requested_reviewer": {"login": "e"}"""),
+            event(5, "labeled", "2026-12-01T10:05:01Z", """, "label": {"name": "bug", "color": "ff0000"}"""),
+            event(6, "labeled", "2026-12-01T10:05:02Z", """, "label": {"name": "ui", "color": "00ff00"}"""),
+            // Force pushes are never joined, however close.
+            event(7, "head_ref_force_pushed", "2026-12-01T10:05:03Z"),
+            event(8, "head_ref_force_pushed", "2026-12-01T10:05:04Z"),
+        ).joinToString(",") + "]"
+        val worded = Timeline.events(decode(json))
+        assertEquals(
+            listOf("requested a review from b, c and d", "requested a review from e", "added the labels bug and ui", "force-pushed the branch", "force-pushed the branch"),
+            worded.map { it.text },
+        )
+        assertEquals(listOf("event-1", "event-4", "event-5", "event-7", "event-8"), worded.map { it.id })
+        // Another person in between breaks the run.
+        val broken = json.replace(""""id": 2, "event": "review_requested", "actor": {"login": "a"}""", """"id": 2, "event": "review_requested", "actor": {"login": "z"}""")
+        assertEquals(
+            listOf("requested a review from b", "requested a review from c", "requested a review from d"),
+            Timeline.events(decode(broken)).take(3).map { it.text },
+        )
+    }
+
+    @Test
+    fun theLastVerdictOfEachReviewerStands() {
+        fun entry(id: Long, kind: TimelineEntry.Kind, by: String?) =
+            TimelineItem.Entry(TimelineEntry("review-$id", kind, by?.let { Owner(it) }, "", Instant.fromEpochSeconds(id), "https://github.com/r/$id"))
+        val items = listOf(
+            entry(1, TimelineEntry.Kind.APPROVED, "ann"), entry(2, TimelineEntry.Kind.CHANGES_REQUESTED, "bob"),
+            entry(3, TimelineEntry.Kind.COMMENT, "bob"), entry(4, TimelineEntry.Kind.REVIEWED, "ann"),
+            entry(5, TimelineEntry.Kind.CHANGES_REQUESTED, "ann"), entry(6, TimelineEntry.Kind.APPROVED, "cy"),
+            entry(7, TimelineEntry.Kind.DISMISSED, "cy"), entry(8, TimelineEntry.Kind.APPROVED, null), entry(9, TimelineEntry.Kind.APPROVED, "bob"),
+        )
+        // Comments change nothing, a dismissal takes the verdict away, and the order is that of the last word.
+        assertEquals(listOf(ReviewVerdict(Owner("ann"), false), ReviewVerdict(Owner("bob"), true)), Timeline.verdicts(items))
+        assertTrue(Timeline.verdicts(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun mergeStandingReadsWhatGitHubReportsAndADescriptionLosesARepeatedTitle() {
+        assertEquals(MergeStanding.CHECKING, MergeStanding.of(null, "unknown"))
+        assertEquals(MergeStanding.CONFLICTS, MergeStanding.of(false, "dirty"))
+        assertEquals(MergeStanding.READY, MergeStanding.of(true, "clean"))
+        assertEquals(MergeStanding.BLOCKED, MergeStanding.of(true, "blocked"))
+        assertEquals(MergeStanding.BEHIND, MergeStanding.of(true, "behind"))
+        assertEquals(MergeStanding.UNSTABLE, MergeStanding.of(true, "unstable"))
+        assertEquals(MergeStanding.NO_CONFLICTS, MergeStanding.of(true, "has_hooks"))
+
+        assertEquals("Body", PullRequestBody.withoutRepeatedTitle("\n# add pager \n\nBody", title = "Add pager"))
+        assertEquals("# Other\nBody", PullRequestBody.withoutRepeatedTitle("# Other\nBody", title = "Add pager"))
+        assertEquals("Add pager\nBody", PullRequestBody.withoutRepeatedTitle("Add pager\nBody", title = "Add pager"))
+        assertEquals("", PullRequestBody.withoutRepeatedTitle("", title = "Add pager"))
+    }
+
+    @Test
+    fun aFailedPullRequestStopsBeforeTheRestAndPartsFailOnTheirOwn() = runTest {
+        val missing = replies("/repos/octo/revue/pulls/7" to listOf(Reply(status = 404, body = """{"message": "Not Found"}""")))
+        val failed = store(missing)
+        failed.load()
+        assertEquals(Loadable.Failed(GitHubError.Http(404, "Not Found")), failed.state.value.pullRequest)
+        assertEquals(1, missing.requests.size)
+        assertNull(failed.state.value.timeline)
+
+        val partial = replies(
+            "/repos/octo/revue/pulls/7/reviews" to listOf(Reply(status = 502)),
+            "/repos/octo/revue/commits/abc/check-runs" to listOf(Reply(status = 403, body = """{"message": "Resource not accessible by personal access token"}""")),
+            "/graphql" to listOf(Reply(body = """{"errors": [{"message": "Forbidden"}]}""")),
+        )
+        val store = store(partial)
+        store.load()
+        val state = store.state.value
+        assertTrue(state.pullRequest is Loadable.Loaded)
+        assertTrue(state.conversation is Loadable.Failed && state.threads is Loadable.Failed && state.copilot is Loadable.Failed)
+        assertEquals(Loadable.Failed(GitHubError.Http(403, "Resource not accessible by personal access token")), state.checks)
+        assertFalse(store.offersCopilot)
+    }
+
+    private val running = """{"check_runs": [{"id": 2, "name": "lint", "status": "in_progress", "conclusion": null}]}"""
+    private val passed = """{"check_runs": [{"id": 2, "name": "lint", "status": "completed", "conclusion": "success"}]}"""
+
+    @Test
+    fun runningChecksAreFetchedAgainUntilTheyFinishAndThenThePullRequestIs() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson()), Reply(body = pullJson(""", "mergeable": true, "mergeable_state": "clean""""))),
+            "/repos/octo/revue/commits/abc/check-runs" to listOf(Reply(body = running), Reply(body = running), Reply(body = passed)),
+        )
+        val store = store(transport)
+        store.load()
+        assertTrue(store.state.value.hasRunningChecks)
+        assertEquals(MergeStanding.CHECKING, store.state.value.mergeStanding)
+
+        store.refreshRunningChecks()
+        assertTrue(store.state.value.hasRunningChecks)
+        assertEquals(1, transport.requests.count { it.path == "/repos/octo/revue/pulls/7" })
+
+        store.refreshRunningChecks()
+        assertFalse(store.state.value.hasRunningChecks)
+        assertEquals(MergeStanding.READY, store.state.value.mergeStanding)
+
+        // Nothing is running any more, so nothing is asked.
+        val asked = transport.requests.size
+        store.refreshRunningChecks()
+        assertEquals(asked, transport.requests.size)
+    }
+
+    @Test
+    fun aCommentIsSentTrimmedShownAndARefusalKeepsTheReason() = runTest {
+        val comment = """{"id": 5, "user": {"login": "octo"}, "body": "Looks good", "created_at": "2026-12-01T13:00:00Z", "html_url": "https://github.com/c/5"}"""
+        val transport = replies(
+            "/repos/octo/revue/issues/7/comments" to listOf(
+                Reply(status = 201, body = comment), Reply(body = "[$comment]"), Reply(status = 403, body = """{"message": "Not allowed"}"""),
+            ),
+        )
+        val store = store(transport)
+
+        assertFalse(store.comment("  \n "))
+        assertTrue(transport.requests.isEmpty())
+        assertTrue(store.comment("  Looks good\n"))
+        assertEquals("Looks good", transport.requests.first().json.text("body"))
+        assertEquals(listOf("comment-5"), store.state.value.timeline?.map { it.id })
+
+        assertFalse(store.comment("Again"))
+        assertEquals(GitHubError.Http(403, "Not allowed"), store.state.value.actionError)
+        assertFalse(store.state.value.isSending)
+        // What was on screen stays.
+        assertEquals(listOf("comment-5"), store.state.value.timeline?.map { it.id })
+        store.clearActionError()
+        assertNull(store.state.value.actionError)
+    }
+
+    @Test
+    fun aReviewIsSentForTheCommitOnScreenAndOnlyWhenItCanBe() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7/reviews" to listOf(Reply(body = "[]"), Reply(body = review(9, "APPROVED")), Reply(body = "[${review(9, "APPROVED")}]")),
+        )
+        val store = store(transport)
+        // Before the pull request is loaded there is no commit to review.
+        assertFalse(store.submitReview(ReviewEvent.APPROVE, ""))
+        store.load()
+        val asked = transport.requests.size
+        assertFalse(store.submitReview(ReviewEvent.REQUEST_CHANGES, "  "))
+        assertEquals(asked, transport.requests.size)
+
+        assertTrue(store.submitReview(ReviewEvent.APPROVE, " "))
+        val sent = transport.requests.first { it.method == "POST" && it.path.endsWith("/reviews") }
+        assertEquals("abc", sent.json.text("commit_id"))
+        assertEquals("APPROVE", sent.json.text("event"))
+        assertEquals(listOf(ReviewVerdict(Owner("b"), approved = true)), store.state.value.verdicts)
+    }
+
+    @Test
+    fun replyAndResolveReloadThreads() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7/comments/11/replies" to listOf(Reply(status = 201, body = """{"id": 12}""")),
+            "/graphql" to listOf(
+                Reply(body = threadsJson(thread("T1"))), Reply(body = threadsJson(thread("T1"))),
+                Reply(body = """{"data": {"change": {"thread": {"isResolved": true}}}}"""), Reply(body = threadsJson(thread("T1", resolved = true))),
+            ),
+        )
+        val store = store(transport)
+        store.loadThreads()
+        val thread = store.state.value.openThreads.single()
+
+        assertFalse(store.reply("  ", thread))
+        assertTrue(store.reply(" Done ", thread))
+        assertEquals("Done", transport.requests.first { it.path.endsWith("/replies") }.json.text("body"))
+        store.setResolved(true, thread)
+        assertTrue(store.state.value.openThreads.isEmpty())
+        assertNull(store.state.value.actionError)
+    }
+
+    @Test
+    fun mergeSendsTheCommitOnScreenAndReportsRefusal() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson()), Reply(body = pullJson(state = "closed", mergedAt = "\"2026-12-03T10:00:00Z\""))),
+            "/repos/octo/revue/pulls/7/merge" to listOf(Reply(body = """{"merged": true}"""), Reply(status = 405, body = """{"message": "Pull Request is not mergeable"}""")),
+            "/repos/octo/revue" to listOf(Reply(body = """{"allow_squash_merge": true}""")),
+        )
+        val store = store(transport)
+        assertFalse(store.merge(MergeMethod.SQUASH))
+        store.load()
+        store.loadMergeSettings()
+        store.loadMergeSettings()
+        assertEquals(listOf(MergeMethod.SQUASH), store.state.value.mergeSettings?.methods)
+        assertEquals(1, transport.requests.count { it.path == "/repos/octo/revue" })
+        // An open pull request has no branch to delete.
+        assertNull(store.deletableBranch)
+
+        assertTrue(store.merge(MergeMethod.SQUASH))
+        assertEquals("abc", transport.requests.first { it.method == "PUT" }.json.text("sha"))
+        assertEquals(PullRequestStatus.MERGED, store.state.value.pullRequest.valueOrNull?.status)
+        assertEquals("pager", store.deletableBranch)
+
+        assertFalse(store.merge(MergeMethod.SQUASH))
+        assertEquals(GitHubError.Http(405, "Pull Request is not mergeable"), store.state.value.actionError)
+    }
+
+    @Test
+    fun branchIsDeletedOnceNeverInAForkAndNotWhenGitHubDeletesItItself() = runTest {
+        val merged = pullJson(state = "closed", mergedAt = "\"2026-12-03T10:00:00Z\"")
+        val transport = replies(
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = merged)),
+            "/repos/octo/revue/git/refs/heads/pager" to listOf(Reply(status = 204, body = "")),
+        )
+        val store = store(transport)
+        store.load()
+        store.deleteBranch()
+        assertTrue(store.state.value.branchDeleted)
+        assertNull(store.deletableBranch)
+        store.deleteBranch()
+        assertEquals(1, transport.requests.count { it.method == "DELETE" })
+
+        val fork = store(replies("/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson(state = "closed", mergedAt = "\"2026-12-03T10:00:00Z\"", repo = "fork/revue")))))
+        fork.load()
+        assertNull(fork.deletableBranch)
+
+        val automatic = store(
+            replies(
+                "/repos/octo/revue/pulls/7" to listOf(Reply(body = merged)),
+                "/repos/octo/revue" to listOf(Reply(body = """{"delete_branch_on_merge": true}""")),
+            ),
+        )
+        automatic.load()
+        automatic.loadMergeSettings()
+        assertNull(automatic.deletableBranch)
+    }
+
+    @Test
+    fun closeDraftAndReviewersAskGitHubAndReadThePullRequestAgain() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7/requested_reviewers" to listOf(Reply(status = 201, body = pullJson())),
+            "/repos/octo/revue/assignees" to listOf(Reply(body = """[{"login": "ann"}]""")),
+            "/graphql" to listOf(
+                Reply(body = threadsJson()), Reply(body = noCopilot),
+                Reply(body = """{"data": {"change": {"pullRequest": {"isDraft": true}}}}"""), Reply(body = threadsJson()), Reply(body = noCopilot),
+            ),
+        )
+        val store = store(transport)
+        // Without a node id nothing is asked about drafts.
+        store.setDraft(true)
+        assertTrue(transport.requests.isEmpty())
+        store.load()
+
+        store.setDraft(true)
+        assertTrue(transport.requests.any { it.body?.contains("convertPullRequestToDraft") == true })
+        store.setOpen(false)
+        assertEquals("closed", transport.requests.last { it.method == "PATCH" }.json.text("state"))
+
+        store.loadReviewerCandidates()
+        store.loadReviewerCandidates()
+        assertEquals(listOf("ann"), store.state.value.reviewerCandidates.valueOrNull?.map { it.login })
+        assertEquals(1, transport.requests.count { it.path.endsWith("/assignees") })
+        store.setReviewRequested(true, "  ")
+        store.setReviewRequested(true, " ann ")
+        store.setReviewRequested(false, "ann")
+        val asked = transport.requests.filter { it.path.endsWith("/requested_reviewers") }
+        assertEquals(listOf("POST", "DELETE"), asked.map { it.method })
+        assertTrue(asked.all { it.body == """{"reviewers":["ann"]}""" })
+        assertNull(store.state.value.actionError)
+    }
+
+    private fun copilot(requested: Boolean) = Reply(
+        body = """{"data": {"repository": {"repositoryCopilotCodeReviewSettings": {"availableReviewEfforts": ["LITE", "MAX"], "reviewEffort": {"effective": "LITE"}},
+            "pullRequest": {"reviewRequests": {"nodes": [${if (requested) """{"requestedReviewer": {"login": "copilot-pull-request-reviewer"}}""" else ""}]}}}}}""",
+    )
+
+    @Test
+    fun copilotIsOfferedAskedAwaitedAndGivenUpOnWhereTheRepositoryHasNone() = runTest {
+        val transport = replies(
+            "/repos/octo/copilot/pulls/7/reviews" to listOf(Reply(body = "[]"), Reply(body = "[]"), Reply(body = "[${review(8, "COMMENTED", body = "Found one", by = "copilot-pull-request-reviewer[bot]")}]")),
+            "/graphql" to listOf(
+                Reply(body = threadsJson()), copilot(requested = false),
+                Reply(body = """{"data": {"request": {"success": true}}}"""), copilot(requested = true),
+                // Still awaited, then the review came and the threads are read again.
+                copilot(requested = true), copilot(requested = false), Reply(body = threadsJson(thread("T9", review = 8))),
+                Reply(body = """{"data": {"request": {"success": false, "failureReason": "REPOSITORY_INELIGIBLE"}}}"""), copilot(requested = false),
+            ),
+            repository = "octo/copilot",
+        )
+        val store = store(transport, "octo/copilot")
+        store.load()
+        assertTrue(store.offersCopilot)
+        // Nobody is asked, so nothing is polled.
+        val asked = transport.requests.size
+        store.refreshAwaitedCopilot()
+        assertEquals(asked, transport.requests.size)
+
+        store.requestCopilotReview(CopilotEffort.MAX)
+        assertTrue(transport.requests.any { it.body?.contains(""""effort":"MAX"""") == true })
+        assertEquals(true, store.state.value.copilot.valueOrNull?.isRequested)
+
+        store.refreshAwaitedCopilot()
+        assertTrue(store.state.value.timeline.orEmpty().isEmpty())
+        store.refreshAwaitedCopilot()
+        assertEquals(listOf("review-8"), store.state.value.timeline?.map { it.id })
+        assertEquals(listOf("T9"), store.state.value.threads(startedBy = 8).map { it.id })
+
+        store.requestCopilotReview(CopilotEffort.LITE)
+        assertEquals(CopilotReviewRefusal("REPOSITORY_INELIGIBLE"), store.state.value.actionError)
+        // The repository gets no Copilot reviews, so it is not offered there again while the app runs.
+        assertFalse(store.offersCopilot)
+    }
+}

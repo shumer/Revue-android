@@ -86,11 +86,17 @@ data class PullRequest(
     @SerialName("html_url") val htmlUrl: String,
     val head: Side,
     val base: Side,
+    val labels: List<IssueLabel> = emptyList(),
+    /** People whose review was asked for and who have not reviewed yet. */
+    @SerialName("requested_reviewers") val requestedReviewers: List<Owner>? = null,
     // The fields below come only with a single pull request, not with a list.
     val commits: Int? = null,
     val additions: Int? = null,
     val deletions: Int? = null,
     @SerialName("changed_files") val changedFiles: Int? = null,
+    /** Null while GitHub is still computing it. */
+    val mergeable: Boolean? = null,
+    @SerialName("mergeable_state") val mergeableState: String? = null,
 ) {
     @Serializable
     data class Side(
@@ -98,7 +104,12 @@ data class PullRequest(
         val sha: String,
         /** "owner:branch", which also names the fork a branch lives in. */
         val label: String? = null,
+        /** Null when the fork the branch lived in was deleted. */
+        val repo: RepositoryName? = null,
     )
+
+    @Serializable
+    data class RepositoryName(@SerialName("full_name") val fullName: String)
 
     val status: PullRequestStatus get() = PullRequestStatus.of(state, draft, isMerged = mergedAt != null)
 }
