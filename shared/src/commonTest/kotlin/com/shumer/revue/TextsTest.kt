@@ -1,0 +1,53 @@
+package com.shumer.revue
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.serialization.SerializationException
+
+class TextsTest {
+    private val now = Instant.parse("2026-12-24T12:00:00Z")
+
+    private fun ago(duration: Duration) = RelativeTime.describe(now - duration, now)
+
+    @Test
+    fun relativeTimeUsesTheLargestUnitThatFits() {
+        assertEquals("now", ago(59.seconds))
+        assertEquals("1m", ago(60.seconds))
+        assertEquals("59m", ago(59.minutes))
+        assertEquals("1h", ago(60.minutes))
+        assertEquals("23h", ago(23.hours))
+        assertEquals("1d", ago(24.hours))
+        assertEquals("6d", ago(6.days))
+        assertEquals("1w", ago(7.days))
+        assertEquals("52w", ago(364.days))
+        assertEquals("1y", ago(365.days))
+        assertEquals("3y", ago(1100.days))
+        // A change that looks like the future because the phone clock is behind.
+        assertEquals("now", ago(-(5.minutes)))
+    }
+
+    @Test
+    fun everyErrorHasWordsAndA404SaysItMayBeAccess() {
+        assertTrue(ErrorText.describe(GitHubError.Http(404, "Not Found")).contains("no access"))
+        assertEquals("GitHub answered 500: Boom", ErrorText.describe(GitHubError.Http(500, "Boom")))
+        assertEquals("GitHub answered 502.", ErrorText.describe(GitHubError.Http(502, null)))
+        assertEquals("GitHub refused this: Forbidden", ErrorText.describe(GitHubError.GraphQL("Forbidden")))
+        assertTrue(ErrorText.describe(SerializationException("Unexpected JSON token at offset 3")).contains("could not read"))
+        // The detail of a network failure is left out: it is engine wording, not something to act on.
+        assertFalse(ErrorText.describe(GitHubError.Network("failed to connect to /10.0.0.1")).contains("10.0.0.1"))
+        assertEquals("Something went wrong.", ErrorText.describe(RuntimeException()))
+        val all = listOf(
+            GitHubError.Unauthorized, GitHubError.SsoRequired(null), GitHubError.RateLimited(null), GitHubError.InvalidResponse,
+            AccountStoreError.MissingToken,
+        )
+        assertTrue(all.all { ErrorText.describe(it).length > 20 })
+    }
+}
