@@ -8,7 +8,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Instant
 
 class WindowsPlatformTest {
     private val directory: File = Files.createTempDirectory("revue-platform").toFile()
@@ -43,14 +42,10 @@ class WindowsPlatformTest {
     @Test
     fun notificationsAreNotAllowedUntilTheyAreBuilt() {
         assertFalse(platform.notifier.isAllowed)
+        assertTrue(platform.notifier.cadence.contains("not shown on Windows yet"))
         // Neither may throw: the screens call them whatever the platform can do.
         platform.notifier.post(emptyList())
         platform.notifier.schedule(true)
-    }
-
-    @Test
-    fun aDayIsWrittenWithItsYear() {
-        assertTrue(platform.formatDate(Instant.fromEpochSeconds(1_800_000_000)).contains("2027"))
     }
 }
 

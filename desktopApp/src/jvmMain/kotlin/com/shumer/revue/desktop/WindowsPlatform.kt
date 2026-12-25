@@ -17,10 +17,6 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import java.nio.file.Files
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,15 +34,14 @@ class WindowsPlatform(private val directory: File, override val version: String)
 
     /** Notifications of Windows are not built yet: nothing is allowed, so nothing is shown or scheduled. */
     override val notifier = object : ReviewRequestNotifier {
+        // The queues are still looked at while the window is open, for the count next to the review queue.
+        override val cadence = "Every account is looked at every 5 minutes while the app is open. Notifications are not shown on Windows yet."
         override val isAllowed = false
         override fun post(messages: List<ReviewRequestMessage>) {}
         override fun schedule(enabled: Boolean) {}
     }
 
     override fun file(name: String): TextFile = PrivateFile(File(directory, name))
-
-    override fun formatDate(instant: Instant): String =
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(java.time.Instant.ofEpochSecond(instant.epochSeconds).atZone(ZoneId.systemDefault()))
 }
 
 /**
