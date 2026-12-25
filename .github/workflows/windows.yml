@@ -1,0 +1,49 @@
+name: Windows
+
+# Every push to main or to the windows branch, and every pull request, runs the tests of the Windows app and
+# builds its installer, so a commit that breaks the desktop side is seen at once. The installer is kept as a
+# workflow artifact. Nothing is published from here.
+on:
+  push:
+    branches: [main, windows]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The installer carries the Java of the JDK that builds it, and the app needs an x64 one.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          architecture: x64
+
+      # Caches Gradle and the dependencies between runs.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Tests
+        run: ./gradlew :desktopApp:jvmTest
+
+      - name: Installer
+        run: ./gradlew :desktopApp:packageMsi
+
+      # The name a release will carry it under, next to the APK of Android.
+      - name: Name the installer
+        shell: bash
+        run: mv desktopApp/build/compose/binaries/main/msi/Revue-*.msi "Revue-$(cat VERSION)-windows.msi"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Revue-windows-msi
+          path: Revue-*-windows.msi

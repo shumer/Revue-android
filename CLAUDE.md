@@ -39,6 +39,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 ./gradlew :shared:jvmTest                 # the logic tests, on a bare JDK
 ./gradlew :androidApp:assembleDebug       # androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ./gradlew :desktopApp:jvmTest :desktopApp:run   # the Windows app; run needs an x64 JDK, also on ARM
+./gradlew :desktopApp:packageMsi           # desktopApp/build/compose/binaries/main/msi/Revue-<VERSION>.msi
 ```
 
 `local.properties` holds `sdk.dir=/opt/homebrew/share/android-commandlinetools` and is not committed.

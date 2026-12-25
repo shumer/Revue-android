@@ -379,6 +379,14 @@ started with `./gradlew :desktopApp:run`.
   A token that cannot be opened is an error that tells the person to add the account again. The account id
   becomes a file name, so an id with anything but letters, digits and hyphens is refused.
 - **Files**: `%LOCALAPPDATA%\Revue`, with `accounts.json` as on Android: never a token.
+- **The installer.** `./gradlew :desktopApp:packageMsi` writes `Revue-<VERSION>.msi` through `jpackage`
+  (`nativeDistributions` in the build file). It carries its own Java, the one of the JDK that built it,
+  with the modules `suggestRuntimeModules` found, so the JDK has to be an x64 one. It installs for the
+  person, not the machine, so no administrator is asked for, and puts Revue into the Start menu and on
+  the desktop. `upgradeUuid` never changes: it is how Windows knows that a newer installer replaces an
+  older one. The installer is not signed, so Windows warns before it runs. The workflow
+  `.github/workflows/windows.yml` runs the tests of the module and builds the installer on
+  `windows-latest`, and keeps it as the artifact `Revue-<VERSION>-windows.msi`. It publishes nothing.
 - **Windows on ARM.** Compose Multiplatform 1.7 has no desktop build for Windows on ARM, so the module names
   the x64 one (`compose.desktop.windows_x64`). The tests run on any JDK. Running the window needs an x64 JDK,
   also on an ARM machine, where Windows emulates it. The owner decided that emulation is enough, so Compose

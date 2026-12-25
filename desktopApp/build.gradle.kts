@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+val appVersion: String = rootProject.file("VERSION").readText().trim()
+
 // The desktop app for Windows: a window, the token vault on the data protection of Windows and the app's
 // private files. The screens come from `ui`, and everything that can be wrong lives in `shared`.
 kotlin {
@@ -35,6 +37,27 @@ compose.desktop {
     application {
         mainClass = "com.shumer.revue.desktop.MainKt"
         // The app reads its version from here, so `VERSION` stays the one place that states it.
-        jvmArgs("-Drevue.version=${rootProject.file("VERSION").readText().trim()}")
+        jvmArgs("-Drevue.version=$appVersion")
+
+        // The installer: `./gradlew :desktopApp:packageMsi` writes build/compose/binaries/main/msi/Revue-<VERSION>.msi.
+        // It carries its own Java, the one of the JDK that built it, so that JDK has to be an x64 one.
+        nativeDistributions {
+            targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
+            packageName = "Revue"
+            packageVersion = appVersion
+            description = "A GitHub client for reviewing pull requests"
+            vendor = "Revue"
+            // What the code reaches without naming it, as `suggestRuntimeModules` found.
+            modules("java.instrument", "java.management", "jdk.unsupported")
+            windows {
+                // Installed for the person, not the machine, so no administrator is asked for.
+                perUserInstall = true
+                menu = true
+                menuGroup = "Revue"
+                shortcut = true
+                // Stays the same for ever: it is how Windows knows that a newer installer replaces an older one.
+                upgradeUuid = "9ce53cd6-f747-4eae-87e3-71613cd25459"
+            }
+        }
     }
 }
