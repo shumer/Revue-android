@@ -1,5 +1,6 @@
 package com.shumer.revue.desktop
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -24,11 +26,22 @@ import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
+import javax.swing.SwingUtilities
 import kotlinx.coroutines.launch
 import org.jetbrains.skia.Image
 
-fun main() = application {
+fun main() {
+    // A second start, by the shortcut while the window is hidden, shows the copy that already runs.
+    val asked = AtomicReference<() -> Unit> {}
+    if (!SingleInstance(File(appDirectory(), "instance.port")).claim { asked.get()() }) return
+    application { App(asked) }
+}
+
+@Composable
+private fun ApplicationScope.App(asked: AtomicReference<() -> Unit>) {
     // The build passes the version in, as `VERSION` states it.
     val platform = remember { WindowsPlatform(appDirectory(), System.getProperty("revue.version") ?: "unknown") }
     val app = remember { AppState(platform) }
@@ -44,6 +57,11 @@ fun main() = application {
     val show: () -> Unit = {
         isShown = true
         raised++
+    }
+    // The knock of a second copy comes on a thread of its own.
+    DisposableEffect(Unit) {
+        asked.set { SwingUtilities.invokeLater(show) }
+        onDispose { asked.set {} }
     }
     // Windows shows a notification through an icon next to the clock, so the icon is there while the app runs.
     // It is the icon of AWT itself: the `Tray` of Compose opens the window on a double click only.

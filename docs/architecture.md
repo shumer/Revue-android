@@ -367,6 +367,10 @@ started with `./gradlew :desktopApp:run`.
   the sizes of `ui` are for a finger, and a mouse is finer.
 - **`WindowsPlatform`** is the `Platform` of Windows. The version comes in as the system property
   `revue.version`, which the build sets from `VERSION`.
+- **One copy** (`SingleInstance`). The first copy listens on a port of this machine only and writes its
+  number to `instance.port` in the folder of the app. A later start, by the shortcut while the window is
+  hidden, knocks there: the first copy answers with a greeting and shows its window, and the later one
+  ends. A number nobody answers at, or a stranger answers at, counts as no copy.
 - **Updates** (`WindowsUpdater`). The build of a release for Windows is `Revue-<VERSION>-windows.msi`.
   The download is written to `updates` in the folder of the app, in place of earlier ones, and
   `msiexec /i` is started on it: the installer of Windows shows its own window, where the person may
@@ -381,7 +385,7 @@ started with `./gradlew :desktopApp:run`.
   look at the queues only while the person is in the window, so `schedule` starts a look of its own
   every 5 minutes that runs only while the window is behind others, minimized or hidden. The cross of the
   window hides it and leaves the app next to the clock: a click on the icon or "Open Revue" in its
-  menu brings the window back, "Quit" there ends the app. Nothing stops a second copy from being started.
+  menu brings the window back, "Quit" there ends the app.
   A click on a notification brings the window back and opens its pull request next to the
   review queue (`Navigation.open`). Windows does not say which of several notifications was clicked, so
   after several the click leads to the review queue. Windows asks nothing before a notification and
