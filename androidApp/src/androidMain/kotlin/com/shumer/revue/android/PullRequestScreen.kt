@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -131,6 +132,9 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
         }
     }
 
+    // Every comment field of the screen can name the people of the pull request, and of the repository once "@" is typed.
+    val mentions = remember(state.mentionPeople) { Mentions(state.mentionPeople) { act { loadReviewerCandidates() } } }
+    CompositionLocalProvider(LocalMentions provides mentions) {
     Scaffold(
         topBar = {
             Column {
@@ -216,12 +220,13 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
                         modifier = body.imePadding(),
                     )
                     else -> PullRequestContent(
-                        state, pullRequest, store, act, threadActions, conversationList,
+                        state, pullRequest, store, act, threadActions, conversationList, account.login,
                         onFiles = { showing = Showing.Files }, onReview = { reviewing = true }, onOpenCommit = onOpenCommit, onOpenCheck = onOpenCheck, modifier = body.imePadding(),
                     )
                 }
             }
         }
+    }
     }
 
     if (reviewing) ReviewSheet(state, act, onDismiss = { reviewing = false })
@@ -254,6 +259,7 @@ private fun PullRequestContent(
     act: Act,
     threadActions: ThreadActions,
     listState: LazyListState,
+    viewer: String,
     onFiles: () -> Unit,
     onReview: () -> Unit,
     onOpenCommit: (CommitRef) -> Unit,
@@ -294,7 +300,14 @@ private fun PullRequestContent(
                 }
             }
         }
-        item(key = "reviewers") { if (isOpen) ReviewersSection(state, pullRequest, store, act) }
+        item(key = "reviewers") {
+            if (isOpen) {
+                ReviewersSection(state, pullRequest, store, act, onShowCopilotReview = {
+                    val index = timeline.orEmpty().indexOf(state.lastCopilotReview)
+                    if (index >= 0) scroll.launch { listState.animateScrollToItem(ITEMS_BEFORE_TIMELINE + index) }
+                })
+            }
+        }
         item(key = "description") {
             val body = PullRequestBody.withoutRepeatedTitle(pullRequest.body.orEmpty(), pullRequest.title).trim()
             if (body.isEmpty()) {
@@ -345,6 +358,7 @@ private fun PullRequestContent(
 
         item(key = "checks") { ChecksSection(state.checks, onOpenCheck) }
         item(key = "merge") { MergeSection(state, pullRequest, store, act) }
+        item(key = "details") { DetailsSection(state, viewer, act) }
         item(key = "comment") { CommentBox(state, act, onReview) }
     }
 }
@@ -445,7 +459,7 @@ private fun changeSummary(pullRequest: PullRequest): String? {
 private fun CommentBox(state: PullRequestState, act: Act, onReview: () -> Unit) {
     var text by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 16.dp)) {
-        OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Add a comment") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        CommentField(text, { text = it }, "Add a comment", minLines = 3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 // The text stays in the field when GitHub refuses.

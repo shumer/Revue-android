@@ -155,6 +155,8 @@ data class BrowserState(
     val file: Loadable<FileContent> = Loadable.Idle,
     /** Blame of the open file. Loaded when the blame view asks for it. */
     val blame: Loadable<List<BlameLine>> = Loadable.Idle,
+    /** The text of the README at the top of the branch, shown under the list of files. Idle when there is none to show. */
+    val readme: Loadable<String> = Loadable.Idle,
 )
 
 /** One repository: its branches, the files of the branch on screen and the open file. */
@@ -181,7 +183,7 @@ class RepositoryBrowser(val fullName: String, private val client: GitHubClient) 
     suspend fun loadTree() {
         val ref = current.value.ref
         if (ref.isEmpty()) return
-        current.update { it.copy(tree = Loadable.Loading) }
+        current.update { it.copy(tree = Loadable.Loading, readme = Loadable.Idle) }
         val tree = loadable { client.tree(fullName, ref).let { RepositoryTree(FileTree.build(it.tree), it.truncated) } }
         // The branch changed while this was on its way; the newer load wins.
         if (ref != current.value.ref) return
@@ -189,6 +191,22 @@ class RepositoryBrowser(val fullName: String, private val client: GitHubClient) 
         // A file that was open and is not on this branch is closed.
         val open = current.value.filePath
         if (open != null && tree.valueOrNull?.let { FileTree.node(open, it.nodes) } == null) current.update { it.copy(filePath = null, file = Loadable.Idle, blame = Loadable.Idle) }
+        loadReadme(ref)
+    }
+
+    /** Reads the README at the top of the branch, when there is one small enough to show and it is text. */
+    private suspend fun loadReadme(ref: String) {
+        val node = FileTree.readme(current.value.tree.valueOrNull?.nodes.orEmpty()) ?: return
+        if (!FileContent.isViewable(node.size)) return
+        current.update { it.copy(readme = Loadable.Loading) }
+        val content = loadable { FileContent.classify(client.fileBytes(fullName, node.path, ref), node.path) }
+        if (ref != current.value.ref) return
+        val readme = when (content) {
+            is Loadable.Loaded -> (content.value as? FileContent.Text)?.let { Loadable.Loaded(it.text) } ?: Loadable.Idle
+            is Loadable.Failed -> content
+            else -> Loadable.Idle
+        }
+        current.update { it.copy(readme = readme) }
     }
 
     /** The branch menu is a convenience; the default branch stays usable when this fails. */

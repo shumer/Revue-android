@@ -85,3 +85,20 @@ object ByteSize {
 
     private val UNITS = listOf("KB", "MB", "GB")
 }
+
+/** Searching the lines of a file or a log. */
+object TextSearch {
+    /** The indexes of the lines that contain what is typed, whatever its case. Nothing typed finds nothing. */
+    fun matches(lines: List<String>, typed: String): List<Int> {
+        val needle = typed.trim()
+        if (needle.isEmpty()) return emptyList()
+        return lines.indices.filter { lines[it].contains(needle, ignoreCase = true) }
+    }
+
+    /** The match to go to after `current` in the direction asked, going round at the ends. Null when there are none. */
+    fun step(matches: List<Int>, current: Int?, forward: Boolean): Int? {
+        if (matches.isEmpty()) return null
+        if (current == null) return if (forward) matches.first() else matches.last()
+        return if (forward) matches.firstOrNull { it > current } ?: matches.first() else matches.lastOrNull { it < current } ?: matches.last()
+    }
+}

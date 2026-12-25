@@ -1,0 +1,104 @@
+package com.shumer.revue.android
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.shumer.revue.Appearance
+import com.shumer.revue.AppSettings
+import com.shumer.revue.ErrorText
+
+/** The theme, the size of code, and the notification about review requests. */
+@Composable
+fun SettingsScreen(app: AppState, onBack: () -> Unit) {
+    val settings by app.settings.settings.collectAsState()
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(Notifications.isAllowed(context)) }
+    // The person may have switched notifications on or off in the system settings meanwhile.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = Notifications.isAllowed(context) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = Notifications.isAllowed(context) }
+    ScreenBackHandler(onBack)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            app.settings.error?.let { ErrorNotice("The settings could not be read or saved, so a choice made here may not last. ${ErrorText.describe(it)}") }
+
+            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                Appearance.entries.forEachIndexed { index, each ->
+                    SegmentedButton(
+                        selected = settings.appearance == each,
+                        onClick = { app.settings.update { it.copy(appearance = each) } },
+                        shape = SegmentedButtonDefaults.itemShape(index, Appearance.entries.size),
+                    ) { Text(each.title) }
+                }
+            }
+
+            Text("Code font size", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = settings.codeFontSize.toFloat(),
+                    onValueChange = { size -> app.settings.update { it.copy(codeFontSize = size.toInt()) } },
+                    valueRange = AppSettings.CODE_FONT_SIZES.first.toFloat()..AppSettings.CODE_FONT_SIZES.last.toFloat(),
+                    steps = AppSettings.CODE_FONT_SIZES.last - AppSettings.CODE_FONT_SIZES.first - 1,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("${settings.codeFontSize}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+            }
+            Text("Files, diffs, blame and logs are shown at this size.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CodeText(AnnotatedString("val page = api.releases(page + 1)"), indentation = 0)
+
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Review requests", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "A notification when a pull request starts waiting for your review. Every account is looked at about every 15 minutes in the background, and every 5 while the app is open.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.notifiesReviewRequests,
+                    onCheckedChange = { on ->
+                        app.settings.update { it.copy(notifiesReviewRequests = on) }
+                        Notifications.schedule(context, on)
+                        if (on && !allowed && Notifications.needsPermission) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                )
+            }
+            if (settings.notifiesReviewRequests && !allowed) {
+                ErrorNotice("Notifications from Revue are switched off in the system settings of this phone, so none will show.")
+            }
+            app.reviewRequests.error?.let { ErrorNotice("The last look at the review queues failed. ${ErrorText.describe(it)}") }
+
+            Text("Revue ${BuildInfo.version(context)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
+        }
+    }
+}
+
+/** What this copy of the app is. */
+object BuildInfo {
+    fun version(context: android.content.Context): String =
+        // Our own package is always found; the name is null only for a build without one.
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
+}

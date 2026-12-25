@@ -176,7 +176,7 @@ fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions, showC
             }
         }
         if (replying) {
-            OutlinedTextField(value = reply, onValueChange = { reply = it }, label = { Text("Reply") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            CommentField(reply, { reply = it }, "Reply", minLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {

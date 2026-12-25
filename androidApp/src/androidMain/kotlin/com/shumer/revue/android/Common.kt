@@ -1,6 +1,41 @@
 package com.shumer.revue.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.input.ImeAction
+import com.shumer.revue.TextSearch
+import kotlinx.coroutines.launch
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import com.shumer.revue.CodeSpan
+import com.shumer.revue.CodeToken
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.shumer.revue.AppSettings
+import com.shumer.revue.Mention
+import com.shumer.revue.Polling
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -102,14 +137,110 @@ fun OnShown(key: Any?, block: suspend () -> Unit) {
 /** How wide one character of the code font is, in ems. It places the rest of a wrapped line under its code. */
 private const val CHARACTER_WIDTH = 0.6f
 
+/** The colour of each kind of token, in the tones the states use, so light and dark both read. */
+@Composable
+fun codePalette(): Map<CodeToken, Color> {
+    val colors = LocalStateColors.current
+    return mapOf(
+        CodeToken.COMMENT to MaterialTheme.colorScheme.onSurfaceVariant,
+        CodeToken.STRING to colors.open,
+        CodeToken.NUMBER to colors.pending,
+        CodeToken.KEYWORD to colors.merged,
+    )
+}
+
+fun coloured(text: String, spans: List<CodeSpan>, palette: Map<CodeToken, Color>): AnnotatedString = buildAnnotatedString {
+    append(text)
+    for (span in spans) palette[span.token]?.let { addStyle(SpanStyle(color = it), span.start, minOf(span.end, text.length)) }
+}
+
+/** The size of code, chosen in the settings. */
+val LocalCodeFontSize = compositionLocalOf { AppSettings.DEFAULT_CODE_FONT_SIZE }
+
+/** The style of files, diffs, blame and logs. */
+@Composable
+fun codeStyle(): TextStyle {
+    val size = LocalCodeFontSize.current
+    return MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
+}
+
 /** A line of code that wraps under its own code, keeping its indentation, instead of scrolling sideways. */
 @Composable
 fun CodeText(text: AnnotatedString, indentation: Int, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, textIndent = TextIndent(restLine = (indentation * CHARACTER_WIDTH).em)),
-        modifier = modifier,
-    )
+    Text(text, style = codeStyle().copy(textIndent = TextIndent(restLine = (indentation * CHARACTER_WIDTH).em)), modifier = modifier)
+}
+
+/**
+ * Reads a list again when its screen is shown, when the app comes back to the front, and every minute
+ * while it stays there. A screen under another one, or an app in the background, asks GitHub for nothing.
+ */
+@Composable
+fun KeepCurrent(key: Any?, read: suspend () -> Unit) {
+    val active = LocalScreenActive.current
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(key, active, owner) {
+        if (!active) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                read()
+                delay(Polling.LIST_INTERVAL)
+            }
+        }
+    }
+}
+
+/** Who a comment field can mention. `onNeeded` is called when an "@" is typed, to read the people of the repository. */
+class Mentions(val people: List<Owner>, val onNeeded: () -> Unit)
+
+/** Set by the pull request screen for every comment field under it. */
+val LocalMentions = compositionLocalOf<Mentions?> { null }
+
+/**
+ * A field for a comment. Typing "@" lists the people it can name right above the field, where the
+ * keyboard does not cover them; a tap puts the login in. Any other login can still be typed by hand.
+ */
+@Composable
+fun CommentField(value: String, onValueChange: (String) -> Unit, label: String, minLines: Int, modifier: Modifier = Modifier, fieldModifier: Modifier = Modifier) {
+    val mentions = LocalMentions.current
+    var field by remember { mutableStateOf(TextFieldValue(value)) }
+    // The text is also changed from outside: it is cleared once a comment was sent.
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    val query = if (mentions != null && field.selection.collapsed) Mention.query(field.text, field.selection.start) else null
+    val suggestions = if (query != null && mentions != null) Mention.suggestions(query.typed, mentions.people) else emptyList()
+    LaunchedEffect(query != null) { if (query != null) mentions?.onNeeded() }
+
+    Column(modifier) {
+        if (query != null && suggestions.isNotEmpty()) {
+            Surface(tonalElevation = 3.dp, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                Column {
+                    for (person in suggestions) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                val inserted = Mention.insert(person.login, field.text, query)
+                                field = TextFieldValue(inserted.text, TextRange(inserted.caret))
+                                onValueChange(inserted.text)
+                            }.heightIn(min = 44.dp).padding(horizontal = 12.dp),
+                        ) {
+                            Avatar(person, 24.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(person.login, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = field,
+            onValueChange = {
+                field = it
+                if (it.text != value) onValueChange(it.text)
+            },
+            label = { Text(label) },
+            minLines = minLines,
+            modifier = fieldModifier.fillMaxWidth(),
+        )
+    }
 }
 
 /**
@@ -244,4 +375,51 @@ fun LabelChip(label: IssueLabel) {
 /** Opens an address that came from GitHub. Only a web address is ever opened. */
 fun UriHandler.openWeb(url: String?) {
     if (url != null && url.startsWith("https://")) openUri(url)
+}
+
+/** A search of a list of lines: what is typed and the match it stands on. */
+class LineSearch(val lines: List<String>) {
+    var typed by mutableStateOf("")
+    var position by mutableStateOf<Int?>(null)
+
+    /** The line to mark, or null while nothing is searched for. */
+    val current: Int? get() = position.takeIf { typed.isNotBlank() }
+}
+
+/**
+ * The field of a search of lines drawn in `list`, with how many lines match and two buttons that scroll to
+ * the next and the previous one. `firstLineIndex` says where the first line stands in the list.
+ */
+@Composable
+fun LineSearchField(search: LineSearch, list: LazyListState, firstLineIndex: () -> Int, label: String, modifier: Modifier = Modifier) {
+    val matches = remember(search.lines, search.typed) { TextSearch.matches(search.lines, search.typed) }
+    val scope = rememberCoroutineScope()
+    fun go(forward: Boolean) {
+        search.position = TextSearch.step(matches, search.position, forward)
+        search.position?.let { scope.launch { list.scrollToItem(firstLineIndex() + it) } }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        OutlinedTextField(
+            value = search.typed,
+            onValueChange = {
+                search.typed = it
+                search.position = null
+            },
+            label = { Text(label) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { go(true) }),
+            modifier = Modifier.weight(1f),
+        )
+        if (search.typed.isNotBlank()) {
+            Text(
+                if (matches.isEmpty()) "none" else if (matches.size == 1) "1 line" else "${matches.size} lines",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+            IconButton(onClick = { go(false) }, enabled = matches.isNotEmpty()) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match") }
+            IconButton(onClick = { go(true) }, enabled = matches.isNotEmpty()) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match") }
+        }
+    }
 }

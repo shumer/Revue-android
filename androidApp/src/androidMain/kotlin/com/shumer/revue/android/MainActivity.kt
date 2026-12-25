@@ -8,7 +8,20 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.key
 import com.shumer.revue.CheckRef
 import com.shumer.revue.CommitRef
+import android.Manifest
+import android.content.Intent
 import android.graphics.Color
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.shumer.revue.Appearance
+import com.shumer.revue.ReviewRequests
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,24 +43,38 @@ import com.shumer.revue.PullRequestRef
 class MainActivity : ComponentActivity() {
     private lateinit var app: AppState
 
+    /** What a tapped notification asks to open. The screens take it and clear it. */
+    private val target = mutableStateOf<OpenTarget?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Notifications.target(intent)?.let { target.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        app = AppState(applicationContext)
+        app = AppState.get(applicationContext)
+        // Not after a rotation or a return from the background: the notification was answered already.
+        if (savedInstanceState == null) target.value = Notifications.target(intent)
         setContent {
-            val dark = isSystemInDarkTheme()
+            val settings by app.settings.settings.collectAsState()
+            val dark = when (settings.appearance) {
+                Appearance.SYSTEM -> isSystemInDarkTheme()
+                Appearance.LIGHT -> false
+                Appearance.DARK -> true
+            }
             // The icons of the system bars have to follow the theme, which can change while the app is open.
             DisposableEffect(dark) {
                 val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            RevueTheme(dark) { AppRoot(app) }
+            RevueTheme(dark) {
+                CompositionLocalProvider(LocalCodeFontSize provides settings.codeFontSize) {
+                    AppRoot(app, target.value) { target.value = null }
+                }
+            }
         }
-    }
-
-    override fun onDestroy() {
-        app.close()
-        super.onDestroy()
     }
 }
 
@@ -58,6 +85,7 @@ private sealed interface Screen {
     data class Repository(val fullName: String) : Screen
     data class Commit(val ref: CommitRef) : Screen
     data class NewPullRequest(val repository: String) : Screen
+    data object Settings : Screen
     data class Check(val ref: CheckRef) : Screen
     data class Release(val repository: String, val id: Long) : Screen
     /** `editing` is null for a new release. */
@@ -65,11 +93,44 @@ private sealed interface Screen {
 }
 
 @Composable
-private fun AppRoot(app: AppState) {
+private fun AppRoot(app: AppState, target: OpenTarget?, onTargetOpened: () -> Unit) {
     val snapshot by app.accounts.state.collectAsState()
     var stack by remember { mutableStateOf(emptyList<Screen>()) }
     var tab by remember { mutableStateOf(HomeTab.REVIEW) }
     val account = snapshot.selected
+    val settings by app.settings.settings.collectAsState()
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+
+    // A tapped notification: its account, then its pull request, or the review queue when it stood for several.
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        if (snapshot.accounts.any { it.id == target.account }) {
+            app.accounts.select(target.account)
+            tab = HomeTab.REVIEW
+            stack = listOfNotNull(target.ref?.let { Screen.PullRequest(it) })
+        }
+        onTargetOpened()
+    }
+    // The review queues are looked at while the app is on screen, for the count on the tab and for what is
+    // new; in the background the system runs the same look when notifications are on.
+    LaunchedEffect(snapshot.accounts.map { it.id }, owner) {
+        if (snapshot.accounts.isEmpty()) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                app.scope.launch { app.checkReviewRequests() }.join()
+                delay(ReviewRequests.INTERVAL)
+            }
+        }
+    }
+    val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(settings.notifiesReviewRequests, account != null) {
+        Notifications.schedule(context, settings.notifiesReviewRequests && account != null)
+        // Asked once an account is there: before that the question would come out of nowhere.
+        if (settings.notifiesReviewRequests && account != null && Notifications.needsPermission && !Notifications.isAllowed(context)) {
+            askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     // Kept here, above the screens, so a list is where it was after a look at a pull request.
     val listStates = remember(account?.id) { PullRequestQueue.entries.associateWith { LazyListState() } }
 
@@ -94,6 +155,7 @@ private fun AppRoot(app: AppState) {
                     onOpen = { stack = stack + Screen.PullRequest(it) },
                     onOpenRepository = { stack = stack + Screen.Repository(it) },
                     onAddAccount = { stack = stack + Screen.AddAccount },
+                    onSettings = { stack = stack + Screen.Settings },
                 )
             }
             stack.forEachIndexed { index, screen ->
@@ -128,6 +190,7 @@ private fun AppRoot(app: AppState) {
                                 onNewRelease = { stack = stack + Screen.ReleaseForm(screen.fullName, null) },
                             )
                             is Screen.Commit -> CommitScreen(app, account, screen.ref, onBack = back)
+                            Screen.Settings -> SettingsScreen(app, onBack = back)
                             is Screen.NewPullRequest -> NewPullRequestScreen(
                                 app, account, screen.repository,
                                 onBack = back,

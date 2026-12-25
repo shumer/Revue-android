@@ -28,6 +28,9 @@ import com.shumer.revue.CheckStore
 import com.shumer.revue.ErrorText
 import com.shumer.revue.Loadable
 import com.shumer.revue.Polling
+import com.shumer.revue.RelativeTime
+import kotlin.time.Clock
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.shumer.revue.valueOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,13 +124,18 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
     val log = state.log.valueOrNull
     // The log is drawn line by line: one text of two million characters would stall the screen.
     val lines = remember(log) { log?.text?.lines().orEmpty() }
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
+    val list = rememberLazyListState()
+    val search = remember(lines) { LineSearch(lines) }
+    LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "header") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CheckMark(run.state)
                     Text(
-                        listOfNotNull(stateText(run.state), run.app?.name, duration(run.startedAt, run.completedAt)).joinToString(" · "),
+                        listOfNotNull(
+                            stateText(run.state), run.app?.name, duration(run.startedAt, run.completedAt),
+                            run.startedAt?.let { "started ${RelativeTime.describe(it, remember(run) { Clock.System.now() })} ago" },
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
@@ -190,6 +198,8 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
                 }
                 is Loadable.Loaded -> {
                     if (loaded.value.isTruncated) item { Note("The log is long: this is its end. The whole log is on GitHub.") }
+                    // The log is the last thing in the list, so its first line stands where the items before it end.
+                    item(key = "log-search") { LineSearchField(search, list, firstLineIndex = { list.layoutInfo.totalItemsCount - lines.size }, label = "Find in the log") }
                     items(lines.size) { index ->
                         val line = lines[index]
                         val isError = "##[error]" in line
@@ -198,7 +208,13 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
                                 AnnotatedString(line),
                                 indentation = line.length - line.trimStart().length,
                                 modifier = Modifier.fillMaxWidth()
-                                    .background(if (isError) LocalStateColors.current.closed.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface)
+                                    .background(
+                                        when {
+                                            index == search.current -> MaterialTheme.colorScheme.primaryContainer
+                                            isError -> LocalStateColors.current.closed.copy(alpha = 0.15f)
+                                            else -> MaterialTheme.colorScheme.surface
+                                        },
+                                    )
                                     .padding(horizontal = 12.dp),
                             )
                         }

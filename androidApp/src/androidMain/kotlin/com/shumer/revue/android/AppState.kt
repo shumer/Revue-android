@@ -16,10 +16,14 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.shumer.revue.ReviewRequestWatcher
+import com.shumer.revue.ReviewRequests
+import com.shumer.revue.SettingsStore
 
 /** Everything that outlives a screen: the accounts, the lists already loaded, the scope loads run in. */
-class AppState(context: Context) {
+class AppState private constructor(context: Context) {
     /**
      * Loads run here, not in the scope of a composable: a load cancelled because its screen left
      * composition would leave the store saying "loading" for ever.
@@ -27,6 +31,22 @@ class AppState(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val transport = KtorTransport()
+
+    val settings = SettingsStore(PrivateFile(File(context.filesDir, "settings.json")))
+
+    /** What waits for the review of each account, and what is new there. */
+    val reviewRequests = ReviewRequestWatcher(PrivateFile(File(context.filesDir, "review-requests.json")))
+    private val looking = Mutex()
+    private val appContext = context.applicationContext
+
+    /** Looks at the review queue of every account and announces what is new, when the settings ask for it. */
+    suspend fun checkReviewRequests() {
+        // One look at a time: the screen and the background job may both ask.
+        looking.withLock {
+            val news = reviewRequests.check(accounts.state.value.accounts) { accounts.client(it) }
+            if (settings.settings.value.notifiesReviewRequests) Notifications.post(appContext, news.flatMap(ReviewRequests::messages))
+        }
+    }
 
     val accounts = AccountStore(
         file = PrivateFile(File(context.filesDir, "accounts.json")),
@@ -61,7 +81,15 @@ class AppState(context: Context) {
         forgetQueues(account.id)
     }
 
-    fun close() = scope.cancel()
+    companion object {
+        @Volatile
+        private var shared: AppState? = null
+
+        /** One for the whole process: the screen and the background look share the accounts and what was seen. */
+        fun get(context: Context): AppState = shared ?: synchronized(this) {
+            shared ?: AppState(context.applicationContext).also { shared = it }
+        }
+    }
 
     private fun forgetQueues(accountId: String) {
         queues.keys.removeAll { it.first == accountId }

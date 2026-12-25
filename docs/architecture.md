@@ -74,6 +74,12 @@ Every call goes through `GitHubClient` (`shared/.../GitHubClient.kt`), a port of
 | Create, change, delete a release | `POST .../releases`, `PATCH`/`DELETE .../releases/{id}` |
 | Attach a file | `POST {upload_url}?name=`, on the upload host |
 | Download a file | `GET .../releases/assets/{id}` with `Accept: application/octet-stream` |
+| Details of a pull request | GraphQL `pullRequest { assignees labels milestone participants closingIssuesReferences ... }` |
+| Projects of a pull request | GraphQL `projectItems`, asked apart: a classic token needs `read:project` |
+| Labels, milestones of a repository | `GET .../labels`, `.../milestones`, the first 100 |
+| Assign, label, milestone, lock | `POST`/`DELETE .../issues/{n}/assignees`, `PUT .../issues/{n}/labels`, `PATCH .../issues/{n}`, `PUT`/`DELETE .../issues/{n}/lock` |
+| Maintainers may edit | `PATCH .../pulls/{n}` with `maintainer_can_modify` |
+| Subscribe, unsubscribe | GraphQL `updateSubscription` |
 | One pull request | `GET /repos/{owner}/{name}/pulls/{number}` |
 | Conversation | `GET .../issues/{number}/comments`, `.../pulls/{number}/reviews`, `.../pulls/{number}/commits`, `.../issues/{number}/events`, each up to 500 |
 | Review threads | GraphQL `repository.pullRequest.reviewThreads`, 50 a page, every page |
@@ -147,6 +153,14 @@ and are used from the main thread only.
   Files are held in memory, so the app handles them up to 50 MB (`ReleaseRules.ASSET_LIMIT`). The Android
   side only picks the place: the system file picker gives a `Uri` to read from or write to, so the app asks
   for no storage permission.
+- The details of a pull request live in `PullRequestStore` (`details`, `projects`, the labels and milestones
+  of the repository), read when the block is opened and again after every change. `Mention` finds the login
+  being typed before the caret and who fits it.
+- `ReviewRequestWatcher` reads the first page of the review queue of every account, without the marks of
+  the rows, and returns what is new since the last look; what it saw is kept in `review-requests.json`, so
+  a request that came while the app was closed is still news, and the first look at an account announces
+  nothing. It also holds how many wait, for the count on the tab. `ReviewRequests.messages` turns the news
+  into notifications. `SettingsStore` keeps `AppSettings` in `settings.json`.
 - `CodeHighlight` colours code without a grammar per language: comments, strings, numbers and common
   reserved words, by the extension of the file. Small on purpose, and it never changes the text.
 - Pure logic next to it, all with tests: `Timeline` (order, blocks of commits, wording and joining of events,
@@ -170,7 +184,8 @@ and are used from the main thread only.
   (`Polling.CHECKS_INTERVAL`) to read running checks and an awaited Copilot review again; the store does
   nothing when neither is the case.
 - Markdown is drawn by `MarkdownText`: `MarkdownContent` in `shared` first turns bot HTML into Markdown and
-  folding sections, then the renderer draws each block. Images inside Markdown are not loaded.
+  folding sections, then the renderer draws each block. Images are loaded by Coil through the renderer's own
+  bridge, without the token.
 - Avatars go through `Avatar` in `Common.kt`: a letter until the picture is there, and only `https` addresses
   are loaded.
 - Navigation is a small stack in `MainActivity.kt` (the first screen, then "Add account", a pull request, a
@@ -179,6 +194,19 @@ and are used from the main thread only.
   was left: its scroll position, its data, a review being written. A screen takes Back through
   `ScreenBackHandler`, which only answers on the screen on top. The scroll positions of the queues are kept
   above the screens.
+- `AppState` is one for the whole process (`AppState.get`), because the screen and the background look
+  share the accounts and the record of what was seen. `checkReviewRequests` runs one look at a time.
+- **Notifications** (`Notifications.kt`). While the app is on screen the look runs every 5 minutes from
+  `AppRoot`. In the background the system runs `ReviewRequestJob` through `JobScheduler`, a platform API,
+  about every 15 minutes while there is a network; no library is needed for it. A notification carries the
+  account and the pull request in its intent; `MainActivity` is `singleTop`, reads them in `onCreate` and
+  `onNewIntent`, and `AppRoot` switches the account and opens the pull request. The token is never part of
+  an intent or a notification.
+- `KeepCurrent` reads a list when its screen is shown, when the app comes back to the front and every
+  minute while it stays there; it stops for a screen under another one and for an app in the background.
+- `LocalCodeFontSize` carries the size chosen in the settings to `codeStyle()`, which every file, diff,
+  blame and log is drawn with. `LocalMentions` gives every comment field under a pull request the people
+  it can name; `CommentField` shows them above the field, where the keyboard does not cover them.
 - `OnShown` runs a load when a screen appears and again when it comes back on top, so a list shows what the
   screen above it changed.
 - Every paged list is drawn by `pagedItems` in `Common.kt`: the first load, its failure, the empty list, the

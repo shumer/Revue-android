@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -50,6 +51,8 @@ private fun RenderedMarkdown(text: String) {
         typography = markdownTypography(
             h1 = type.titleLarge, h2 = type.titleMedium, h3 = type.titleMedium, h4 = type.titleSmall, h5 = type.titleSmall, h6 = type.titleSmall,
         ),
+        // Pictures are loaded by Coil, without the token: one in a private repository stays a link.
+        imageTransformer = Coil3ImageTransformerImpl,
         // The renderer fills the whole height by default, which a list item must not do.
         modifier = Modifier.fillMaxWidth(),
     )

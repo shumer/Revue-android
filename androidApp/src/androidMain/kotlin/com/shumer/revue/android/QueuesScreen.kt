@@ -57,6 +57,8 @@ import com.shumer.revue.AccountSnapshot
 import com.shumer.revue.CheckState
 import com.shumer.revue.ErrorText
 import com.shumer.revue.Loadable
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import com.shumer.revue.PagedStore
 import com.shumer.revue.PullRequestQueue
 import com.shumer.revue.PullRequestRef
@@ -88,8 +90,10 @@ fun QueuesScreen(
     onOpen: (PullRequestRef) -> Unit,
     onOpenRepository: (String) -> Unit,
     onAddAccount: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     var showAccounts by remember { mutableStateOf(false) }
+    val waiting by app.reviewRequests.waiting.collectAsState()
 
     Scaffold(
         topBar = {
@@ -110,7 +114,11 @@ fun QueuesScreen(
                     NavigationBarItem(
                         selected = item == tab,
                         onClick = { onTab(item) },
-                        icon = { Icon(item.icon, contentDescription = null) },
+                        icon = {
+                            // How many wait for a review, as of the last look at the queue.
+                            val count = waiting[account.id]?.takeIf { item == HomeTab.REVIEW && it.count > 0 }
+                            BadgedBox(badge = { if (count != null) Badge { Text(count.text) } }) { Icon(item.icon, contentDescription = null) }
+                        },
                         label = { Text(item.label) },
                     )
                 }
@@ -133,7 +141,7 @@ fun QueuesScreen(
     }
 
     if (showAccounts) {
-        AccountSheet(app, snapshot, onDismiss = { showAccounts = false }, onAddAccount = onAddAccount)
+        AccountSheet(app, snapshot, onDismiss = { showAccounts = false }, onAddAccount = onAddAccount, onSettings = onSettings)
     }
 }
 
@@ -150,11 +158,7 @@ private fun QueueList(
     val now = remember(state.items) { Clock.System.now() }
 
     // A list seen for the first time loads; one that is already there is read again quietly.
-    LaunchedEffect(store) {
-        app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() }
-    }
-    // The same quiet read when the app comes back to the front.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.scope.launch { store.refresh() } }
+    KeepCurrent(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() }.join() }
 
     PullToRefreshBox(
         isRefreshing = state.isReloading,

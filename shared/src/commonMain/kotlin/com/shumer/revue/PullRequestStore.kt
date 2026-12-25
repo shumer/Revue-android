@@ -133,6 +133,12 @@ object Polling {
      * time for the checks and one for Copilot, far from the rate limit.
      */
     val CHECKS_INTERVAL = 15.seconds
+
+    /**
+     * How often a list of pull requests or releases on screen is read again. The queues go through
+     * GitHub's search, which allows 30 requests a minute.
+     */
+    val LIST_INTERVAL = 60.seconds
 }
 
 val <Value> Loadable<Value>.valueOrNull: Value? get() = (this as? Loadable.Loaded)?.value

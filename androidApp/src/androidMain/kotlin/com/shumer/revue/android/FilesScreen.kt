@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.shumer.revue.CodeHighlight
 import com.shumer.revue.DiffAnchor
 import com.shumer.revue.DiffLine
 import com.shumer.revue.ErrorText
@@ -149,6 +150,9 @@ fun FileDiff(
     var composing by remember(file.path) { mutableStateOf<DiffAnchor?>(null) }
     var draft by remember(file.path) { mutableStateOf("") }
     val detached = state.detachedThreads(file)
+    // Coloured as one text, so a comment that spans lines is seen as one. A hunk header stands in as an empty line.
+    val spans = remember(file) { CodeHighlight.lines(file.lines.joinToString("\n") { if (it.kind == DiffLine.Kind.HUNK) "" else it.text }, file.path) }
+    val palette = codePalette()
 
     LazyColumn(modifier = modifier) {
         item(key = "path") {
@@ -172,7 +176,7 @@ fun FileDiff(
             val line = file.lines[index]
             val anchor = line.anchor
             Column {
-                CodeLine(line, selected = anchor != null && anchor == composing, onClick = anchor?.takeIf { onAddPending != null }?.let { { composing = it } })
+                CodeLine(line, coloured(line.text, spans.getOrNull(index).orEmpty(), palette), selected = anchor != null && anchor == composing, onClick = anchor?.takeIf { onAddPending != null }?.let { { composing = it } })
                 if (anchor != null) {
                     val threads = state.threads(anchor, file.path)
                     val pending = state.pending(anchor, file.path)
@@ -217,9 +221,9 @@ fun FileDiff(
 }
 
 @Composable
-private fun CodeLine(line: DiffLine, selected: Boolean, onClick: (() -> Unit)?) {
+private fun CodeLine(line: DiffLine, text: AnnotatedString, selected: Boolean, onClick: (() -> Unit)?) {
     val colors = LocalStateColors.current
-    val code = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    val code = codeStyle()
     if (line.kind == DiffLine.Kind.HUNK) {
         Text(
             line.text,
@@ -253,7 +257,7 @@ private fun CodeLine(line: DiffLine, selected: Boolean, onClick: (() -> Unit)?) 
             modifier = Modifier.width(44.dp),
         )
         Text(mark, style = code, textAlign = TextAlign.Center, modifier = Modifier.width(20.dp))
-        CodeText(AnnotatedString(line.text), line.indentation, Modifier.weight(1f).padding(end = 8.dp))
+        CodeText(text, line.indentation, Modifier.weight(1f).padding(end = 8.dp))
     }
 }
 
@@ -276,13 +280,7 @@ private fun LineComposer(anchor: DiffAnchor, text: String, onText: (String) -> U
     // The keyboard comes up with the box: the tap on the line was the wish to write.
     LaunchedEffect(anchor) { focus.requestFocus() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = onText,
-            label = { Text("Comment on line ${anchor.line}") },
-            minLines = 2,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-        )
+        CommentField(text, onText, "Comment on line ${anchor.line}", minLines = 2, fieldModifier = Modifier.focusRequester(focus))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onAdd, enabled = text.isNotBlank()) { Text("Add to review") }
             TextButton(onClick = onCancel) { Text("Cancel") }

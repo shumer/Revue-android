@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -294,7 +295,7 @@ private fun tokenKindName(kind: TokenKind): String = when (kind) {
 
 /** The account switcher: choose an account, remove one, add another. */
 @Composable
-fun AccountSheet(app: AppState, snapshot: AccountSnapshot, onDismiss: () -> Unit, onAddAccount: () -> Unit) {
+fun AccountSheet(app: AppState, snapshot: AccountSnapshot, onDismiss: () -> Unit, onAddAccount: () -> Unit, onSettings: () -> Unit) {
     var removing by remember { mutableStateOf<Account?>(null) }
     var removeError by remember { mutableStateOf<String?>(null) }
 
@@ -347,6 +348,21 @@ fun AccountSheet(app: AppState, snapshot: AccountSnapshot, onDismiss: () -> Unit
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(16.dp))
                 Text("Add account", style = MaterialTheme.typography.bodyLarge)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onDismiss()
+                        onSettings()
+                    }
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 24.dp),
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = null)
+                Spacer(Modifier.width(16.dp))
+                Text("Settings", style = MaterialTheme.typography.bodyLarge)
             }
         }
     }

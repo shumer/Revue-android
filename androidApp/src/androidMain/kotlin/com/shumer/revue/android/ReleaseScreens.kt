@@ -62,9 +62,10 @@ private fun ReleaseMarks(release: Release) {
 }
 
 /** "octo · 3d ago", or what there is of it. A draft has no date of its own, so the day it was made stands in. */
-private fun byline(release: Release, now: Instant): String = listOfNotNull(
+private fun byline(release: Release, now: Instant, withFiles: Boolean = false): String = listOfNotNull(
     release.author?.shownName,
     (release.publishedAt ?: release.createdAt)?.let { "${RelativeTime.describe(it, now)} ago" },
+    release.assets.size.takeIf { withFiles && it > 0 }?.let { if (it == 1) "1 file" else "$it files" },
 ).joinToString(" · ")
 
 /** The releases of a repository, newest first, with the latest one and the result of the workflows each started. */
@@ -73,8 +74,8 @@ fun ReleasesTab(app: AppState, client: GitHubClient, repository: String, onOpen:
     val store = remember(repository) { PagedStore(key = { it.id }) { page -> client.releasePage(repository, page) } }
     val state by store.state.collectAsState()
     val now = remember(state.items) { Clock.System.now() }
-    // Coming back from a release or the form shows what was changed there.
-    OnShown(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() } }
+    // Read again on the way back from a release or the form, and every minute while on screen.
+    KeepCurrent(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() }.join() }
 
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -100,7 +101,7 @@ fun ReleasesTab(app: AppState, client: GitHubClient, repository: String, onOpen:
                             Text(release.tagName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             ReleaseMarks(release)
                         }
-                        Text(byline(release, now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(byline(release, now, withFiles = true), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     release.build?.let { CheckMark(it) }
                 }

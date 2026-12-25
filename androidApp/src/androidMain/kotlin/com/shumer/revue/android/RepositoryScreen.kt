@@ -1,5 +1,6 @@
 package com.shumer.revue.android
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -214,6 +215,22 @@ private fun CodeTab(app: AppState, browser: RepositoryBrowser, state: BrowserSta
                     items(children, key = { it.path }) { node ->
                         NodeRow(node, showFolder = false) { if (node.kind == FileNode.Kind.DIRECTORY) onFolder(node.path) else if (node.kind == FileNode.Kind.FILE) act { open(node.path) } }
                     }
+                    // The README of the branch under its files, as GitHub shows it. On a phone opening it in place of the list would hide the list.
+                    if (folder.isEmpty()) {
+                        when (val readme = state.readme) {
+                            is Loadable.Loaded -> item(key = "readme") {
+                                Column(Modifier.padding(16.dp)) {
+                                    HorizontalDivider(Modifier.padding(bottom = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                    val name = FileTree.readme(nodes)?.name.orEmpty()
+                                    if (FileContent.isMarkdown(name)) MarkdownText(readme.value) else Text(readme.value, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            is Loadable.Failed -> item(key = "readme") {
+                                Text("The README could not be loaded. ${ErrorText.describe(readme.error)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                            }
+                            else -> Unit
+                        }
+                    }
                 }
             }
         }
@@ -283,8 +300,17 @@ private fun FileBody(content: FileContent, path: String, webUrl: String?) {
             val lines = remember(content) { BlameLayout.lines(content.text) }
             val spans = remember(content) { CodeHighlight.lines(content.text, path) }
             val palette = codePalette()
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(lines.size) { index -> SourceLine(index + 1, lines[index], spans.getOrNull(index).orEmpty(), palette) }
+            val list = rememberLazyListState()
+            Column(Modifier.fillMaxSize()) {
+                val search = remember(lines) { LineSearch(lines) }
+                LineSearchField(search, list, firstLineIndex = { 0 }, label = "Find in this file")
+                LazyColumn(Modifier.fillMaxSize(), state = list) {
+                    items(lines.size) { index ->
+                        Box(if (index == search.current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier) {
+                            SourceLine(index + 1, lines[index], spans.getOrNull(index).orEmpty(), palette)
+                        }
+                    }
+                }
             }
         }
         // The bytes came through the API with the token, so a picture of a private repository shows too.
@@ -297,23 +323,6 @@ private fun FileBody(content: FileContent, path: String, webUrl: String?) {
             action = "Open on GitHub",
         ) { uriHandler.openWeb(webUrl) }
     }
-}
-
-/** The colour of each kind of token, in the tones the states use, so light and dark both read. */
-@Composable
-private fun codePalette(): Map<CodeToken, Color> {
-    val colors = LocalStateColors.current
-    return mapOf(
-        CodeToken.COMMENT to MaterialTheme.colorScheme.onSurfaceVariant,
-        CodeToken.STRING to colors.open,
-        CodeToken.NUMBER to colors.pending,
-        CodeToken.KEYWORD to colors.merged,
-    )
-}
-
-private fun coloured(text: String, spans: List<CodeSpan>, palette: Map<CodeToken, Color>): AnnotatedString = buildAnnotatedString {
-    append(text)
-    for (span in spans) palette[span.token]?.let { addStyle(SpanStyle(color = it), span.start, minOf(span.end, text.length)) }
 }
 
 @Composable
@@ -409,8 +418,8 @@ private fun PullRequestsTab(app: AppState, client: GitHubClient, repository: Str
     val store = stores.getValue(filter)
     val state by store.state.collectAsState()
     val now = remember(state.items) { Clock.System.now() }
-    // Coming back from a pull request or the form shows what was changed there.
-    OnShown(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() } }
+    // Read again on the way back from a pull request or the form, and every minute while on screen.
+    KeepCurrent(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() }.join() }
 
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {

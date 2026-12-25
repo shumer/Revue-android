@@ -104,7 +104,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
 }
 
 @Composable
-private fun PersonRow(owner: Owner?, name: String, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit) {
+fun PersonRow(owner: Owner?, name: String, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -130,7 +130,7 @@ private fun StateMark(icon: ImageVector, text: String, color: Color) {
 
 /** Copilot first, then everyone who gave a verdict, then the people whose review is still awaited. */
 @Composable
-fun ReviewersSection(state: PullRequestState, pullRequest: PullRequest, store: PullRequestStore, act: Act) {
+fun ReviewersSection(state: PullRequestState, pullRequest: PullRequest, store: PullRequestStore, act: Act, onShowCopilotReview: () -> Unit) {
     val colors = LocalStateColors.current
     var asking by remember { mutableStateOf(false) }
     var takingBack by remember { mutableStateOf<Owner?>(null) }
@@ -141,12 +141,20 @@ fun ReviewersSection(state: PullRequestState, pullRequest: PullRequest, store: P
         val copilot = state.copilot.valueOrNull
         if (copilot != null && store.offersCopilot) {
             PersonRow(Owner("Copilot"), "Copilot") {
-                if (copilot.isRequested) {
-                    StateMark(Glyphs.Clock, "Awaited", colors.pending)
-                } else {
-                    Box {
-                        TextButton(onClick = { copilotMenu = true }, enabled = !state.isSending) { Text("Ask") }
-                        DropdownMenu(expanded = copilotMenu, onDismissRequest = { copilotMenu = false }) {
+                if (copilot.isRequested) StateMark(Glyphs.Clock, "Awaited", colors.pending)
+                Box {
+                    // While a review is awaited Copilot cannot be asked again, but its last review can still be shown.
+                    if (!copilot.isRequested || state.lastCopilotReview != null) {
+                        TextButton(onClick = { copilotMenu = true }, enabled = !state.isSending) { Text(if (copilot.isRequested) "More" else "Ask") }
+                    }
+                    DropdownMenu(expanded = copilotMenu, onDismissRequest = { copilotMenu = false }) {
+                        if (state.lastCopilotReview != null) {
+                            DropdownMenuItem(text = { Text("Show its last review") }, onClick = {
+                                copilotMenu = false
+                                onShowCopilotReview()
+                            })
+                        }
+                        if (!copilot.isRequested) {
                             for (effort in copilot.efforts) {
                                 DropdownMenuItem(
                                     text = { Text(effort.title + if (effort == copilot.defaultEffort) " (default)" else "") },
@@ -192,18 +200,45 @@ fun ReviewersSection(state: PullRequestState, pullRequest: PullRequest, store: P
 /** The people who can be asked, narrowed by what is typed. A login that is not listed can still be asked. */
 @Composable
 private fun RequestReviewSheet(state: PullRequestState, act: Act, onDismiss: () -> Unit) {
+    PeopleSheet(
+        title = "Request review",
+        note = "The person is notified at once.",
+        typedAction = { "Ask $it" },
+        candidates = state.reviewerCandidates,
+        listed = state.askableReviewers.orEmpty(),
+        act = act,
+        onPick = { act { setReviewRequested(true, it) } },
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * A list of the people of the repository with a filter, to pick one. A login that is not in the list can be
+ * typed and used as it is: GitHub lists only the first 100.
+ */
+@Composable
+fun PeopleSheet(
+    title: String,
+    note: String,
+    typedAction: (String) -> String,
+    candidates: Loadable<List<Owner>>,
+    listed: List<Owner>,
+    act: Act,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var filter by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { act { loadReviewerCandidates() } }
 
-    fun ask(login: String) {
+    fun pick(login: String) {
         onDismiss()
-        act { setReviewRequested(true, login) }
+        onPick(login)
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            Text("Request review", style = MaterialTheme.typography.titleMedium)
-            Text("The person is notified at once.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(12.dp))
             OutlinedTextField(
                 value = filter,
@@ -214,18 +249,17 @@ private fun RequestReviewSheet(state: PullRequestState, act: Act, onDismiss: () 
                 modifier = Modifier.fillMaxWidth(),
             )
             val typed = filter.trim()
-            when (val candidates = state.reviewerCandidates) {
+            when (candidates) {
                 Loadable.Idle, Loadable.Loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 is Loadable.Failed -> ErrorNotice("The list of people could not be loaded. ${ErrorText.describe(candidates.error)}", Modifier.padding(vertical = 8.dp))
                 is Loadable.Loaded -> LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(state.askableReviewers.orEmpty().filter { it.login.contains(typed, ignoreCase = true) }, key = { it.login }) { person ->
-                        PersonRow(person, person.login, onClick = { ask(person.login) }) {}
+                    items(listed.filter { it.login.contains(typed, ignoreCase = true) }, key = { it.login }) { person ->
+                        PersonRow(person, person.login, onClick = { pick(person.login) }) {}
                     }
                 }
             }
-            val listed = state.askableReviewers.orEmpty().any { it.login.equals(typed, ignoreCase = true) }
-            if (typed.isNotEmpty() && !listed) {
-                OutlinedButton(onClick = { ask(typed) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Ask $typed") }
+            if (typed.isNotEmpty() && listed.none { it.login.equals(typed, ignoreCase = true) }) {
+                OutlinedButton(onClick = { pick(typed) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(typedAction(typed)) }
             }
         }
     }

@@ -16,7 +16,8 @@ What Revue for Android does today. Updated in the same commit as the feature it 
   for the same user and host replaces the first.
 - The account switcher opens from the avatar of the account at the top right of the queues (the first letter
   of the login until the picture is there): choose an account, add one, or
-  remove one. Removing asks for confirmation and deletes the token from the phone.
+  remove one. Removing asks for confirmation and deletes the token from the phone. "Settings" is in the same
+  sheet.
 - With no account, the app opens on "Add account".
 
 ## Queues
@@ -32,9 +33,13 @@ What Revue for Android does today. Updated in the same commit as the feature it 
   or closed pull request (an open one has none), the checks of the last commit (passed, failed, running), the
   review (approved, changes requested, review required), the number of comments, and the number of unresolved
   threads.
+- The "Review" tab carries the number of pull requests waiting for your review, as of the look the app takes
+  at the queue every 5 minutes while it is open ("30+" when the queue is longer than one page).
 - The list loads 30 rows and adds the next 30 when its end scrolls into view.
-- Pull down to refresh. The list is also read again quietly, rows changing in place, when the app comes back
-  to the front and when you switch between the queues.
+- Pull down to refresh. The list also keeps itself current: it is read again quietly, rows changing in
+  place, when it comes on screen, when the app comes back to the front, and every minute while it stays
+  there. The pull requests and the releases of a repository do the same. A list under another screen, or an
+  app in the background, asks GitHub for nothing, and a read that fails this way leaves the list as it is.
 - A list that could not load says why and has "Try again". A refresh or a next page that failed keeps the rows
   on screen and says so next to them.
 
@@ -62,12 +67,14 @@ Opened by a tap on a row. A branch picker (the first 100 branches) and four tabs
   - **Blame** (text files): every line with the commit that last changed it, month, year, author and title,
     written once per run of lines. A tap on it opens the commit.
   - **History**: the commits that changed the file on the branch, newest first, paged.
-  A repository too large for GitHub to list whole says so.
+  "Find in this file" above the source says how many lines match and steps through them.
+  The README of the branch is shown under the files of its top folder, as Markdown. A repository too large
+  for GitHub to list whole says so.
 - **Commits**: the history of the branch, newest first, 30 at a time.
 - **Pull requests**: Open, Closed or All, most recently updated first, paged, with the same marks as the
   queues. "New" opens the form for a new pull request.
 - **Releases**: newest first, 30 at a time: the title, the tag, the marks Latest, Draft and Pre-release, who
-  made it and when, and how the workflows it started ended. "New" opens the form for a new release.
+  made it and when, how many files are attached, and how the workflows it started ended. "New" opens the form for a new release.
 
 ## New pull request
 
@@ -103,12 +110,12 @@ check) and the attached files with their sizes.
 ## Check
 
 Opened by a tap on a check of a pull request or of a release (a commit status is only a link and opens in the
-browser). How it ended, the app that ran it and how long it took, then what it reported: annotations with
+browser). How it ended, the app that ran it, how long it took and when it started, then what it reported: annotations with
 their file and line, and its summary. For a GitHub Actions job also:
 
 - the lines the job marked as errors, on top;
 - its steps, each with its result and time;
-- its log without timestamps, error lines tinted. A very long log shows its end. GitHub deletes old logs and
+- its log without timestamps, error lines tinted, with "Find in the log". A very long log shows its end. GitHub deletes old logs and
   gives none while the job runs; the screen says which.
 - **Re-run job** for a finished job: the screen moves to the new attempt. **Cancel run** for a running one
   stops the whole workflow run and asks first.
@@ -131,8 +138,9 @@ Opened by a tap on a row. One column, read from top to bottom:
   review is awaited. "Request review" opens a list of people who can be asked, filtered by login. A tap on an
   awaited person takes the request back, after a confirmation. The list leaves out the author and the people
   already asked. While a Copilot review is awaited the screen
-  checks for it by itself.
-- **Description** as Markdown. A first heading that only repeats the title is left out.
+  checks for it by itself. "Show its last review" in Copilot's menu scrolls the conversation to it.
+- **Description** as Markdown, images included (an image of a private repository does not load: GitHub
+  serves those to a signed-in browser only). A first heading that only repeats the title is left out.
 - **Conversation**, oldest first: comments, reviews with their verdict, commits in blocks, and events in one
   line each (force-pushed, labelled, review requested, and so on). Copilot is signed "Copilot", not with its
   bot login. The HTML that bots write (Copilot's
@@ -144,11 +152,30 @@ Opened by a tap on a row. One column, read from top to bottom:
   the conversation under "Other threads".
 - **Checks** of the last commit: one line with the verdict and the counts, opening into the list of checks
   with who ran each and how long it took. It opens by itself when something failed or is still running, and
-  running checks are read again every 15 seconds.
+  running checks are read again every 15 seconds. A tap on a check opens it (see Check).
 - **Merge**: what stands in the way in words ("Merging is blocked", "This pull request is a draft", ...),
   then "Merge..." with the methods the repository allows (the button names the method, and that tap is the
   confirmation), "Convert to draft" or "Ready for review", "Close pull request" (asks first) or "Reopen pull
   request", and after a merge "Delete branch" (asks first).
+- **Details**, folded under the merge block and read when opened. Every change is sent at once:
+  - **Assignees**: who is assigned; "Assign yourself" when nobody is; "Edit" lists the people who can be
+    assigned, with a filter, and a login that is not in the list can be typed. A tap on an assigned person
+    offers to remove them.
+  - **Labels** in their colours; "Edit" lists the first 100 labels of the repository with a filter, and a
+    tap sets or clears one while the list stays open.
+  - **Projects** the pull request is in, shown only. A classic token reads them only with the
+    `read:project` scope; without it the block says so.
+  - **Milestone**; "Edit" lists the first 100 open milestones and "No milestone".
+  - **Development**: the issues that merging closes. One opens on GitHub, because issues are not part of
+    this app.
+  - **Notifications**: "Subscribe" or "Unsubscribe".
+  - **Participants**, each with the login next to the avatar.
+  - For a pull request from a fork, whether maintainers may edit it, which its author can switch.
+    "Lock conversation..." (asks first) and "Unlock conversation".
+- **Mentions**: typing "@" in a comment field (the conversation, a reply, a comment on a line) lists the
+  people it can name right above the field: the author, the reviewers and everyone who wrote in the
+  conversation first, then the first 100 people of the repository. Typing narrows the list, a tap puts the
+  login in. Any other login can still be typed by hand.
 - **Comment and review**: a box for a comment at the bottom, and "Review..." for a review with a summary:
   comment, approve or request changes. Requesting changes needs a summary; a comment review needs a summary
   or at least one pending comment on a line. The sheet says what is missing and how many pending comments go
@@ -165,7 +192,8 @@ Opened by a tap on a row. One column, read from top to bottom:
   name whole with its folder under it, the added and removed lines, "Added", "Removed" or "Renamed from ..."
   when the file was not simply edited, and how many unresolved threads and pending comments it has.
 - **The diff** of a file, opened by a tap: the hunks with one line number (the line in the new file, or in
-  the old one for a removed line), added and removed lines tinted. A long line wraps under its own code,
+  the old one for a removed line), added and removed lines tinted, and the code in the same colours as in
+  a file. A long line wraps under its own code,
   keeping its indentation, so nothing scrolls sideways. A file GitHub sends no diff for (binary, only renamed,
   too large) says so.
 - **Comment on a line**: a tap on a line opens a box under it. "Add to review" keeps the comment as
@@ -179,17 +207,46 @@ Opened by a tap on a row. One column, read from top to bottom:
   file.
 - A comment is attached to one line. Comments on several lines and suggestions are not built.
 
+## Settings
+
+Opened from the account sheet.
+
+- **Theme**: System, Light or Dark.
+- **Code font size**, 9 to 24, for files, diffs, blame and logs. The font is the monospaced one of the phone.
+- **Review requests**: a notification when a pull request starts waiting for your review. Every account is
+  looked at every 5 minutes while the app is open, and about every 15 minutes in the background (the
+  shortest period Android allows; the system may stretch it to save the battery). What was already seen is
+  remembered between launches. Requests already waiting when an account is first looked at are not
+  announced. Up to three new requests get a notification each, more get one for all of them. A tap opens
+  the pull request (or the review queue), switching the account when needed. Only the first page of each
+  queue is watched. Android asks once whether Revue may send notifications; when they are switched off for
+  it in the system settings, this screen says so.
+
 ## Appearance
 
-Light and dark, following the phone. English only.
+Light and dark, following the phone unless the settings say otherwise. English only.
+
+## Not on the phone
+
+Parts of the Mac app that were left out on purpose:
+
+- **Review with Claude**: it works on a local clone with the Claude command line tool, and a phone has
+  neither.
+- **Keyboard shortcuts and the side column of a wide window**: there is no keyboard and one column.
+- **Self-update**: the Mac app replaces itself from a zip. Android installs an APK through the system
+  installer, so a new version is installed by hand from the releases of the repository.
+- **Quick open** as a panel of its own: the search field of the Repositories tab does the same job (stars
+  on top, search on GitHub, "owner/name#12" and the address of a pull request).
+- **The choice of a code font**: Android has one monospaced font; the size can be chosen.
 
 ## Not built yet
 
-- In a diff: syntax highlighting, comments on several lines, suggestions, line numbers of both sides at once.
-- On the pull request: assignees, editing labels, milestone, projects, participants, subscription and lock;
-  mentions with suggestions while typing; Copilot's "show the last
-  review"; editing or deleting a comment; reactions; images inside Markdown.
-- The count on "Waiting for review".
-- In the code: search inside a file, and the README is not opened by itself.
-- Notifications, settings.
+As on the Mac: issues, the GitHub notification inbox, starting a workflow that is not a re-run, editing
+files, editing or deleting a comment, comments on several lines and suggestions, editing the title or the
+description of a pull request, teams as reviewers.
+
+Only here:
+
+- A diff shows one line number, not both sides at once.
+- A file attached to a release, or saved from one, is held in memory, so it is limited to 50 MB.
 - The Windows desktop app.

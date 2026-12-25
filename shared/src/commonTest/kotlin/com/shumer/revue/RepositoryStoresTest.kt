@@ -92,6 +92,8 @@ class RepositoryStoresTest {
         browser.load()
         assertEquals("trunk", browser.state.value.ref)
         assertTrue(browser.state.value.tree.valueOrNull!!.isTruncated)
+        // The README at the top is read with the tree, to be shown under the list.
+        assertEquals("Hello\n", browser.state.value.readme.valueOrNull)
         assertNull(browser.webUrl("src/a.kt")?.takeIf { "blob/trunk/src/a.kt" !in it })
         assertEquals("https://github.com/octo/revue", browser.webUrl(null))
 
@@ -142,6 +144,8 @@ class RepositoryStoresTest {
         browser.loadBranches()
         assertTrue(browser.state.value.branches.isEmpty())
         browser.loadTree()
+        // A README that cannot be read does not take the list of files with it.
+        assertIs<Loadable.Failed>(browser.state.value.readme)
         browser.open("README.md")
         assertIs<Loadable.Failed>(browser.state.value.file)
         assertIs<Loadable.Loaded<*>>(browser.state.value.tree)

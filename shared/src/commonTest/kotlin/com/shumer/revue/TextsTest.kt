@@ -14,6 +14,19 @@ import kotlinx.serialization.SerializationException
 
 class TextsTest {
     @Test
+    fun searchFindsLinesWhateverTheCaseAndGoesRound() {
+        val lines = listOf("val a = 1", "fun Load()", "", "load(a)")
+        assertEquals(listOf(1, 3), TextSearch.matches(lines, " LOAD "))
+        assertEquals(emptyList(), TextSearch.matches(lines, "  "))
+        assertEquals(emptyList(), TextSearch.matches(lines, "zzz"))
+        assertEquals(emptyList(), TextSearch.matches(emptyList(), "a"))
+
+        assertEquals(listOf(1, 3, 1, 3), listOf(TextSearch.step(listOf(1, 3), null, true), TextSearch.step(listOf(1, 3), 1, true), TextSearch.step(listOf(1, 3), 3, true), TextSearch.step(listOf(1, 3), null, false)))
+        assertEquals(listOf(1, 3), listOf(TextSearch.step(listOf(1, 3), 3, false), TextSearch.step(listOf(1, 3), 1, false)))
+        assertEquals(null, TextSearch.step(emptyList(), 2, true))
+    }
+
+    @Test
     fun aSizeIsSaidInTheUnitThatFits() {
         assertEquals(
             listOf("0 B", "999 B", "1.0 KB", "1.5 KB", "10 KB", "1.0 MB", "20 MB", "1.0 GB", "5000 GB"),
