@@ -7,8 +7,54 @@ How Revue for Android is built. Updated in the same commit as the code it descri
 - `shared`: the GitHub client, models, stores and pure logic. Kotlin common code only: no Android imports and
   no Compose, so the Windows desktop app can sit on it later. Its tests run on a bare JDK through the `jvm`
   target (`./gradlew :shared:jvmTest`).
-- `androidApp`: Compose screens, the token vault on the Android Keystore, the accounts file. It formats and
-  lays out; anything that can be wrong lives in `shared`.
+- `ui`: the screens, in Compose Multiplatform, for Android and for the JVM (`com.shumer.revue.ui`). All of
+  it is common code: there is no `expect`/`actual` and nothing written for one platform. It formats and
+  lays out; anything that can be wrong lives in `shared`. CI compiles it for the JVM
+  (`./gradlew :ui:compileKotlinJvm`), which is what the desktop app builds on.
+- `androidApp`: what is Android and nothing else. `MainActivity`, `AndroidPlatform.kt` (the implementations
+  of the interfaces below and the one `AppState` of the process), `KeystoreTokenVault.kt` (with
+  `PrivateFile`), `Notifications.kt` (with the background job) and `Updater.kt` (the package installer).
+
+## What a platform provides
+
+The screens and the logic never ask which platform they run on. A host app (Android now, the desktop app
+next) hands them these, and that is the whole contract between the two sides.
+
+Outside the screen, in `shared` (`Platform.kt`), given to `AppState(platform)`:
+
+- **`Platform`**: `version` (as `VERSION` states it), `vault: TokenVault`, `installer: UpdateInstaller`,
+  `notifier: ReviewRequestNotifier`, `file(name): TextFile` (a private file of the app by name:
+  `accounts.json`, `settings.json`, `preferences.json`, `review-requests.json`) and `formatDate(instant)`
+  (a day as the device writes dates).
+- **`TokenVault`**: `token(accountId)`, `store(token, accountId)`, `removeToken(accountId)`. Android keeps
+  tokens sealed with a key in the Keystore.
+- **`TextFile`**: `read(): String?` (null when nothing was written yet) and `write(text)`.
+- **`UpdateInstaller`**: `isBuild(assetName)` says which file of a release is this platform's build, and
+  `install(update, bytes)` puts it in front of the person. A release holds a build for each platform
+  (`Revue-<version>.apk` for Android), and a release without this platform's build is not an update here.
+- **`ReviewRequestNotifier`**: `isAllowed`, `post(messages)` and `schedule(enabled)` for the look that
+  runs while the app is not on screen.
+
+On the screen, in `ui` (`PlatformUi.kt`), given to `RevueApp(app, ui, ...)` and read by the screens through
+`LocalPlatformUi`:
+
+- **`PlatformUi`**: `BackHandler(enabled, onBack)` (a composable: the platform's way of going back),
+  `pickFile(): PickedFile?`, `saveFile(name): FileSink?` and `askForNotifications(): Boolean`. The three
+  suspend until the person answered the platform's own dialog. `PickedFile` carries the name, the size
+  when known, the content type and `read`, which loads the bytes only when asked. `FileSink.write(bytes)`
+  writes to the place that was chosen.
+
+What a host does: make a `Platform`, make one `AppState` from it, and call `RevueApp` inside its window
+or activity. `RevueApp` applies the theme and the settings and shows `AppRoot`, the stack of screens of a
+phone. Its `chrome(dark)` parameter lets the host colour what is around the screens. Every screen is a
+function of its own with a `Modifier`, its data and callbacks, and none of them knows `AppRoot`: a host
+with a wide window can lay the same screens out side by side under a root of its own. `OpenTarget` is how
+a host asks for a pull request to be opened (a tapped notification on Android).
+
+Three things a host has to know: `AppState.scope` runs on `Dispatchers.Main`, which a desktop JVM gets from
+`kotlinx-coroutines-swing`; opening a link goes through Compose's `LocalUriHandler`, which every target
+has; and the fonts of code are Compose resources of `ui` (`com.shumer.revue.ui.resources.Res`), so they
+come with the screens.
 
 ## Calling GitHub
 
@@ -168,7 +214,7 @@ and are used from the main thread only.
   count), `MergeStanding`, `ReviewRules`, `DiffParser` (the last lines of the hunk a thread was written on),
   `MarkdownContent` (the HTML bots write turned into Markdown and folding sections).
 
-## The Android app
+## The screens and the Android app
 
 - `AppState` holds what outlives a screen: the `AccountStore`, one `PagedStore` per account and queue (so
   coming back to a list shows its rows at once), and the coroutine scope loads run in. A load is launched in
@@ -194,8 +240,8 @@ and are used from the main thread only.
   was left: its scroll position, its data, a review being written. A screen takes Back through
   `ScreenBackHandler`, which only answers on the screen on top. The scroll positions of the queues are kept
   above the screens.
-- `AppState` is one for the whole process (`AppState.get`), because the screen and the background look
-  share the accounts and the record of what was seen. `checkReviewRequests` runs one look at a time.
+- `AppState` is one for the whole process (`RevueProcess.app` on Android), because the screen and the
+  background look share the accounts and the record of what was seen. `checkReviewRequests` runs one look at a time.
 - **Notifications** (`Notifications.kt`). While the app is on screen the look runs every 5 minutes from
   `AppRoot`. In the background the system runs `ReviewRequestJob` through `JobScheduler`, a platform API,
   about every 15 minutes while there is a network; no library is needed for it. A notification carries the
@@ -208,7 +254,7 @@ and are used from the main thread only.
   made from, because a list of repositories does not say.
 - **Updates.** `UpdateCheck` in `shared` decides which release counts and `SemanticVersion` compares
   versions; `UpdateStore` reads `releases/latest` of `shumer/Revue-android` with a client that has no token,
-  and gives the bytes of the APK to an installer it is constructed with. On Android that is `Updater`: it
+  and gives the bytes of the build to the `UpdateInstaller` of the platform. On Android that is `Updater`: it
   writes the file into `cache/updates`, checks the package name and the version in it, and opens the system
   installer through a `FileProvider` that exposes that one folder. `AppRoot` runs the look 30 seconds after
   launch and every six hours. `UpdateNotice` is the one row shown in the queues and in the settings.
@@ -216,7 +262,7 @@ and are used from the main thread only.
   minute while it stays there; it stops for a screen under another one and for an app in the background.
 - `LocalCodeFont` carries the font the same way, and everything that shows code or a name from code reads
   it there: `codeStyle()`, the code of Markdown, file paths, branch names. The two fonts that are not the
-  system's are files in `res/font`, with their licences in `licenses/`. `LocalBothLineNumbers` tells a
+  system's are Compose resources of `ui` (`composeResources/font`), with their licences in `licenses/`. `LocalBothLineNumbers` tells a
   line of a diff whether to draw the old number too.
 - `LocalCodeFontSize` carries the size chosen in the settings to `codeStyle()`, which every file, diff,
   blame and log is drawn with. `LocalMentions` gives every comment field under a pull request the people
@@ -247,6 +293,10 @@ and are used from the main thread only.
 
 Gradle 8.11.1 through the wrapper, Kotlin 2.1.20, AGP 8.7.3, Compose Multiplatform 1.7.3, Ktor 3.0.3. All
 versions are in `gradle/libs.versions.toml`. minSdk 26, target and compile SDK 35.
+
+The lifecycle library is the one JetBrains publishes for every Compose target
+(`org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose` 2.8.4); on Android it resolves to the androidx
+artifact. `compose.components.resources` of Compose Multiplatform carries the fonts.
 
 Two libraries beyond the platform ones, both Apache 2.0 and both pinned to the last release built for Compose
 Multiplatform 1.7 and Kotlin 2.1: Coil 3.1.0 (`coil-compose`, `coil-network-okhttp`) loads avatars, and

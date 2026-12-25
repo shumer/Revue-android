@@ -16,6 +16,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 echo "sdk.dir=/opt/homebrew/share/android-commandlinetools" > local.properties   # once
 
 ./gradlew :shared:jvmTest              # the logic tests, on a bare JDK
+./gradlew :ui:compileKotlinJvm         # the screens, compiled for the desktop
 ./gradlew :androidApp:assembleDebug    # the APK
 ```
 
