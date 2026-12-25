@@ -210,7 +210,7 @@ Opened by a tap on a row. One column, read from top to bottom:
   a file. A long line wraps under its own code,
   keeping its indentation, so nothing scrolls sideways. A file GitHub sends no diff for (binary, only renamed,
   too large) says so.
-- **Comment on a line**: a tap on a line opens a box under it. "Add to review" keeps the comment as
+- **Comment on a line**: a tap on a line opens a box under it ("Select a line to comment on it"). "Add to review" keeps the comment as
   **pending**: nothing is sent yet, and it can be deleted. Pending comments live only while the pull request
   is open; leaving it with some asks first.
 - **Review** in the bar, with the number of pending comments, opens the same review sheet as on the

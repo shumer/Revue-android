@@ -250,7 +250,7 @@ fun ReleaseScreen(
                     }
                 }
                 if (release.assets.isNotEmpty()) {
-                    item { Text("A tap saves a file to this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item { Text("Select a file to save it to this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }

@@ -123,7 +123,7 @@ fun AddAccountScreen(app: AppState, onBack: (() -> Unit)?, onSaved: () -> Unit) 
                 ErrorNotice("The saved accounts could not be read, so the list starts empty. ${ErrorText.describe(it)}")
             }
             Text(
-                "Paste a GitHub personal access token, classic or fine-grained. It is stored encrypted on this phone and sent only to GitHub.",
+                "Paste a GitHub personal access token, classic or fine-grained. It is stored encrypted on this device and sent only to GitHub.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -366,7 +366,7 @@ fun AccountSheet(app: AppState, snapshot: AccountSnapshot, onDismiss: () -> Unit
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("Remove ${account.login}?") },
-            text = { Text("The account and its token are deleted from this phone. The token itself stays valid on GitHub.") },
+            text = { Text("The account and its token are deleted from this device. The token itself stays valid on GitHub.") },
             confirmButton = {
                 TextButton(onClick = {
                     removing = null

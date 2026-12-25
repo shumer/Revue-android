@@ -1,5 +1,8 @@
 package com.shumer.revue
 
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.time.Instant
 
 /**
@@ -20,8 +23,12 @@ interface Platform {
     /** A file of the app's own, private to it, by name: "accounts.json", "settings.json". */
     fun file(name: String): TextFile
 
-    /** A day as the device writes dates, for the day a token expires. */
-    fun formatDate(instant: Instant): String
+    /**
+     * A day as the device writes dates, for the day a token expires. Both platforms are JVMs and write it
+     * the same way, so the one implementation is here; a platform overrides it only to write dates otherwise.
+     */
+    fun formatDate(instant: Instant): String =
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(java.time.Instant.ofEpochSecond(instant.epochSeconds).atZone(ZoneId.systemDefault()))
 }
 
 /** Hands a downloaded build to whatever installs applications on the platform. */
@@ -35,6 +42,12 @@ interface UpdateInstaller {
 
 /** Tells the person about pull requests that started waiting for their review. */
 interface ReviewRequestNotifier {
+    /**
+     * How often the review queues are looked at on this platform, as a sentence for the settings: it depends
+     * on what the system lets an app do while it is not on screen.
+     */
+    val cadence: String
+
     /** Whether a notification would be shown now: allowed by the person and by the system. */
     val isAllowed: Boolean
 

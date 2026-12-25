@@ -19,10 +19,6 @@ import com.shumer.revue.ui.PickedFile
 import com.shumer.revue.ui.PlatformUi
 import java.io.File
 import java.io.IOException
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,6 +40,9 @@ class AndroidPlatform(context: Context) : Platform {
     }
 
     override val notifier = object : ReviewRequestNotifier {
+        /** Fifteen minutes is the shortest period the system gives a background job. */
+        override val cadence = "Every account is looked at about every 15 minutes in the background, and every 5 while the app is open."
+
         override val isAllowed: Boolean get() = Notifications.isAllowed(this@AndroidPlatform.context)
 
         override fun post(messages: List<ReviewRequestMessage>) = Notifications.post(this@AndroidPlatform.context, messages)
@@ -52,9 +51,6 @@ class AndroidPlatform(context: Context) : Platform {
     }
 
     override fun file(name: String): TextFile = PrivateFile(File(context.filesDir, name))
-
-    override fun formatDate(instant: Instant): String =
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(java.time.Instant.ofEpochSecond(instant.epochSeconds).atZone(ZoneId.systemDefault()))
 }
 
 /** The one `AppState` of the process: the screen and the background look share the accounts and what was seen. */

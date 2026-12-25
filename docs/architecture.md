@@ -25,15 +25,21 @@ Outside the screen, in `shared` (`Platform.kt`), given to `AppState(platform)`:
 - **`Platform`**: `version` (as `VERSION` states it), `vault: TokenVault`, `installer: UpdateInstaller`,
   `notifier: ReviewRequestNotifier`, `file(name): TextFile` (a private file of the app by name:
   `accounts.json`, `settings.json`, `preferences.json`, `review-requests.json`) and `formatDate(instant)`
-  (a day as the device writes dates).
+  (a day as the device writes dates). `formatDate` has its implementation in the interface, on `java.time`:
+  both targets of `shared` are JVMs, so common code may use the JDK, and a platform does not repeat it. A
+  target that is not a JVM would have to take that out of common code first.
 - **`TokenVault`**: `token(accountId)`, `store(token, accountId)`, `removeToken(accountId)`. Android keeps
   tokens sealed with a key in the Keystore.
 - **`TextFile`**: `read(): String?` (null when nothing was written yet) and `write(text)`.
 - **`UpdateInstaller`**: `isBuild(assetName)` says which file of a release is this platform's build, and
   `install(update, bytes)` puts it in front of the person. A release holds a build for each platform
   (`Revue-<version>.apk` for Android), and a release without this platform's build is not an update here.
-- **`ReviewRequestNotifier`**: `isAllowed`, `post(messages)` and `schedule(enabled)` for the look that
-  runs while the app is not on screen.
+- **`ReviewRequestNotifier`**: `isAllowed`, `post(messages)`, `schedule(enabled)` for the look that
+  runs while the app is not on screen, and `cadence`, the sentence the settings show about how often the
+  queues are looked at, which depends on what the system allows in the background.
+
+The words on the screens name no platform: "this device", "select", "choose". What is true of one platform
+only (how often the background look runs) is a text the platform gives.
 
 On the screen, in `ui` (`PlatformUi.kt`), given to `RevueApp(app, ui, ...)` and read by the screens through
 `LocalPlatformUi`:

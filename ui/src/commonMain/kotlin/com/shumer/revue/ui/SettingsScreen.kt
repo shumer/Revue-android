@@ -108,7 +108,7 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("Review requests", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "A notification when a pull request starts waiting for your review. Every account is looked at about every 15 minutes in the background, and every 5 while the app is open.",
+                        "A notification when a pull request starts waiting for your review. ${notifier.cadence}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -123,7 +123,7 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                 )
             }
             if (settings.notifiesReviewRequests && !allowed) {
-                ErrorNotice("Notifications from Revue are switched off in the system settings of this phone, so none will show.")
+                ErrorNotice("Notifications from Revue are switched off in the system settings of this device, so none will show.")
             }
             app.reviewRequests.error?.let { ErrorNotice("The last look at the review queues failed. ${ErrorText.describe(it)}") }
 
@@ -131,7 +131,7 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("Check for updates automatically", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Revue looks at its releases on GitHub shortly after it starts and every six hours. Nothing is downloaded until you tap Install.",
+                        "Revue looks at its releases on GitHub shortly after it starts and every six hours. Nothing is downloaded until you choose Install.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

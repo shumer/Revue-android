@@ -164,7 +164,7 @@ fun FileDiff(
                 Text(
                     when {
                         file.lines.isEmpty() -> "GitHub sends no diff for this file: it is binary, only renamed, or too large."
-                        onAddPending != null -> "Tap a line to comment on it. The comment waits for the review."
+                        onAddPending != null -> "Select a line to comment on it. The comment waits for the review."
                         else -> "+${file.file.additions} -${file.file.deletions}"
                     },
                     style = MaterialTheme.typography.bodySmall,
