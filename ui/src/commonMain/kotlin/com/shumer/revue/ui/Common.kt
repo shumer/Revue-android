@@ -1,5 +1,19 @@
 package com.shumer.revue.ui
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.shumer.revue.Shortcuts
+import com.shumer.revue.Shortcut
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -123,6 +137,37 @@ fun NextPage(error: Throwable?, itemCount: Int, onLoadMore: () -> Unit) {
     } else {
         MessageState("Could not load more", ErrorText.describe(error), Modifier.fillMaxWidth(), action = "Try again", onAction = onLoadMore)
     }
+}
+
+/** Where the screens offer their actions to a keyboard. */
+val LocalShortcuts = staticCompositionLocalOf { Shortcuts() }
+
+/**
+ * Offers an action of the screen to a keyboard, next to the button that already does it. A screen kept
+ * under another does not answer. Nothing presses a shortcut on a platform without them.
+ */
+@Composable
+fun OnShortcut(shortcut: Shortcut, enabled: Boolean = true, action: () -> Unit) {
+    val shortcuts = LocalShortcuts.current
+    val current = rememberUpdatedState(action)
+    val active = enabled && LocalScreenActive.current
+    val entry = remember(shortcut) { Shortcuts.Entry(shortcut, active) { current.value() } }
+    entry.enabled = active
+    DisposableEffect(shortcuts, entry) {
+        shortcuts.add(entry)
+        onDispose { shortcuts.remove(entry) }
+    }
+}
+
+/**
+ * Ctrl+Enter, or Command+Enter, sends what is being written in the field in focus, as its button does.
+ * It goes on the field or on the form around it, not through `Shortcuts`: a screen can show several fields
+ * at once, and the one with the cursor is the one meant. While the button is disabled the key does nothing.
+ */
+fun Modifier.sendsOnCtrlEnter(enabled: Boolean, onSend: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+    val pressed = event.type == KeyEventType.KeyDown && event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)
+    if (pressed && enabled) onSend()
+    pressed
 }
 
 /** True inside `SelectionArea`, where a text is already part of what can be selected. */
@@ -469,6 +514,8 @@ class LineSearch(val lines: List<String>) {
 fun LineSearchField(search: LineSearch, label: String, modifier: Modifier = Modifier, onGo: suspend (line: Int) -> Unit) {
     val matches = remember(search.lines, search.typed) { TextSearch.matches(search.lines, search.typed) }
     val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    OnShortcut(Shortcut.FIND) { focus.requestFocus() }
     fun go(forward: Boolean) {
         search.position = TextSearch.step(matches, search.position, forward)
         search.position?.let { scope.launch { onGo(it) } }
@@ -484,7 +531,7 @@ fun LineSearchField(search: LineSearch, label: String, modifier: Modifier = Modi
             singleLine = true,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { go(true) }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focus),
         )
         if (search.typed.isNotBlank()) {
             Text(

@@ -454,9 +454,11 @@ fun ReviewSheet(state: PullRequestState, act: Act, onDismiss: () -> Unit) {
     var summary by remember { mutableStateOf("") }
     val pending = state.pending.size
     val problem = ReviewRules.problem(event, summary, pending)
+    val canSend = problem == null && !state.isSending
+    val send = { act { if (submitReview(event, summary)) onDismiss() } }
 
     Sheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).sendsOnCtrlEnter(canSend, send)) {
             Text("Review", style = MaterialTheme.typography.titleMedium)
             for (option in ReviewEvent.entries) {
                 Row(
@@ -480,10 +482,8 @@ fun ReviewSheet(state: PullRequestState, act: Act, onDismiss: () -> Unit) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
             Button(
-                onClick = {
-                    act { if (submitReview(event, summary)) onDismiss() }
-                },
-                enabled = problem == null && !state.isSending,
+                onClick = send,
+                enabled = canSend,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp),
             ) { Text(event.action, fontWeight = FontWeight.SemiBold) }
         }

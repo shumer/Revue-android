@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import com.shumer.revue.Shortcut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -115,6 +116,20 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
         }
     }
     ScreenBackHandler { back() }
+    // What the button of the bar does: the conversation, or the files and their threads, whichever is shown.
+    val reloadShown = {
+        if (showing == Showing.Conversation) {
+            act { load() }
+        } else {
+            reloadFiles()
+            act { loadThreads() }
+        }
+    }
+    OnShortcut(Shortcut.RELOAD, action = reloadShown)
+    OnShortcut(Shortcut.OPEN_ON_GITHUB, enabled = state.pullRequest is Loadable.Loaded) { uriHandler.openWeb(state.pullRequest.valueOrNull?.htmlUrl) }
+    // A pull request has no tabs, but it has two faces: the conversation and the files changed.
+    OnShortcut(Shortcut.TAB_1) { showing = Showing.Conversation }
+    OnShortcut(Shortcut.TAB_2, enabled = state.pullRequest is Loadable.Loaded) { if (showing !is Showing.File) showing = Showing.Files }
 
     LaunchedEffect(store) {
         act { load() }
@@ -154,14 +169,7 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
                                 Text(if (pending == 0) "Review" else "Review ($pending)")
                             }
                         }
-                        IconButton(onClick = {
-                            if (showing == Showing.Conversation) {
-                                act { load() }
-                            } else {
-                                reloadFiles()
-                                act { loadThreads() }
-                            }
-                        }) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+                        IconButton(onClick = reloadShown) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
@@ -457,12 +465,14 @@ private fun changeSummary(pullRequest: PullRequest): String? {
 private fun CommentBox(state: PullRequestState, act: Act, onReview: () -> Unit) {
     var text by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 16.dp)) {
-        CommentField(text, { text = it }, "Add a comment", minLines = 3)
+        val canSend = text.isNotBlank() && !state.isSending
+        // The text stays in the field when GitHub refuses.
+        val send = { act { if (comment(text)) text = "" } }
+        CommentField(text, { text = it }, "Add a comment", minLines = 3, fieldModifier = Modifier.sendsOnCtrlEnter(canSend, send))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                // The text stays in the field when GitHub refuses.
-                onClick = { act { if (comment(text)) text = "" } },
-                enabled = text.isNotBlank() && !state.isSending,
+                onClick = send,
+                enabled = canSend,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text("Comment") }
             OutlinedButton(onClick = onReview, enabled = !state.isSending, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Review...") }

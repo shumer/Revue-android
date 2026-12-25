@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import com.shumer.revue.Shortcut
 import com.shumer.revue.JobLog
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -63,6 +64,8 @@ fun CheckScreen(app: AppState, account: Account, ref: CheckRef, onBack: () -> Un
         }
     }
     ScreenBackHandler(onBack)
+    OnShortcut(Shortcut.RELOAD) { act { load() } }
+    OnShortcut(Shortcut.OPEN_ON_GITHUB, enabled = run?.htmlUrl != null) { uriHandler.openWeb(run?.htmlUrl) }
 
     Scaffold(
         topBar = {

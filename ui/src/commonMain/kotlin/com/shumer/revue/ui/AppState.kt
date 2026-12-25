@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import com.shumer.revue.Shortcuts
 import com.shumer.revue.PreferencesFile
 import com.shumer.revue.RepositoryListStore
 import com.shumer.revue.Platform
@@ -24,6 +25,9 @@ import com.shumer.revue.UpdateStore
 
 /** Everything that outlives a screen: the accounts, the lists already loaded, the scope loads run in. */
 class AppState(val platform: Platform) {
+    /** What the screens offer to a keyboard. The host calls `run` on it for the keys of its platform. */
+    val shortcuts = Shortcuts()
+
     /**
      * Loads run here, not in the scope of a composable: a load cancelled because its screen left
      * composition would leave the store saying "loading" for ever.

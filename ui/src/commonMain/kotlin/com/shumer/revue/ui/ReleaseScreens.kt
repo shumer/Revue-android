@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import com.shumer.revue.Shortcut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -136,6 +137,8 @@ fun ReleaseScreen(
     }
     LaunchedEffect(state.isDeleted) { if (state.isDeleted) onBack() }
     ScreenBackHandler(onBack)
+    OnShortcut(Shortcut.RELOAD) { act { load() } }
+    OnShortcut(Shortcut.OPEN_ON_GITHUB, enabled = release != null) { uriHandler.openWeb(release?.htmlUrl) }
 
     val attach: () -> Unit = {
         app.scope.launch {
@@ -334,7 +337,12 @@ fun ReleaseFormScreen(app: AppState, account: Account, repository: String, editi
             MessageState("Could not open the form", failure?.let(ErrorText::describe).orEmpty(), modifier)
             return@Scaffold
         }
-        Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // As the button at the bottom: publishing asks first.
+        val submit = { if (publishes) confirmPublish = true else send() }
+        Column(
+            modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp).sendsOnCtrlEnter(problem == null && !state.isSending, submit),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (editing == null) {
                 OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { Text("Tag") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (tags.isNotEmpty()) Picker("Use an existing tag", null, tags, { it }, { tag = it })
@@ -376,7 +384,7 @@ fun ReleaseFormScreen(app: AppState, account: Account, repository: String, editi
             }
             problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Button(
-                onClick = { if (publishes) confirmPublish = true else send() },
+                onClick = submit,
                 enabled = problem == null && !state.isSending,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) {

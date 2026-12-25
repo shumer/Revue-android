@@ -73,7 +73,11 @@ fun NewPullRequestScreen(app: AppState, account: Account, repository: String, on
                 store?.let { app.scope.launch { it.load() } }
             }
             repositories == null || store == null -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else -> Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            else -> Column(
+                modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp)
+                    .sendsOnCtrlEnter(state.problem(title) == null && !state.isSending) { app.scope.launch { store.create(title, body, draft)?.let(onCreated) } },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text("Changes from", style = MaterialTheme.typography.labelLarge)
                 Picker("Repository", state.source?.fullName, repositories, { it.fullName }, { app.scope.launch { store.selectSource(it) } })
                 BranchPicker("Branch with the changes", state.head, state.sourceBranches) { store.selectHead(it) }

@@ -289,7 +289,7 @@ private fun LineComposer(anchor: DiffAnchor, text: String, onText: (String) -> U
     // The keyboard comes up with the box: the tap on the line was the wish to write.
     LaunchedEffect(anchor) { focus.requestFocus() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CommentField(text, onText, "Comment on line ${anchor.line}", minLines = 2, fieldModifier = Modifier.focusRequester(focus))
+        CommentField(text, onText, "Comment on line ${anchor.line}", minLines = 2, fieldModifier = Modifier.focusRequester(focus).sendsOnCtrlEnter(text.isNotBlank(), onAdd))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onAdd, enabled = text.isNotBlank()) { Text("Add to review") }
             TextButton(onClick = onCancel) { Text("Cancel") }

@@ -176,16 +176,18 @@ fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions, showC
             }
         }
         if (replying) {
-            CommentField(reply, { reply = it }, "Reply", minLines = 2)
+            val canSend = reply.isNotBlank() && !actions.isSending
+            val send = {
+                actions.reply(reply, thread) {
+                    reply = ""
+                    replying = false
+                }
+            }
+            CommentField(reply, { reply = it }, "Reply", minLines = 2, fieldModifier = Modifier.sendsOnCtrlEnter(canSend, send))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = {
-                        actions.reply(reply, thread) {
-                            reply = ""
-                            replying = false
-                        }
-                    },
-                    enabled = reply.isNotBlank() && !actions.isSending,
+                    onClick = send,
+                    enabled = canSend,
                 ) { Text("Send reply") }
                 TextButton(onClick = { replying = false }) { Text("Cancel") }
             }

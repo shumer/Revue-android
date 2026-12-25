@@ -1,5 +1,7 @@
 package com.shumer.revue.ui
 
+import androidx.compose.runtime.key
+import com.shumer.revue.Shortcut
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,6 +101,12 @@ fun RepositoryScreen(
         }
     }
     ScreenBackHandler { back() }
+    OnShortcut(Shortcut.RELOAD) { act { load() } }
+    OnShortcut(Shortcut.OPEN_ON_GITHUB, enabled = browser != null) { uriHandler.openWeb(browser?.webUrl(state.filePath ?: folder.ifEmpty { null })) }
+    // The tabs in the order they stand in.
+    for ((index, shortcut) in listOf(Shortcut.TAB_1, Shortcut.TAB_2, Shortcut.TAB_3, Shortcut.TAB_4).withIndex()) {
+        key(shortcut) { OnShortcut(shortcut) { tab = RepositoryTab.entries[index] } }
+    }
 
     Scaffold(
         topBar = {

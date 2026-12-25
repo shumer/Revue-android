@@ -210,6 +210,8 @@ Opened by a tap on a row. One column, read from top to bottom:
   a file. A long line wraps under its own code,
   keeping its indentation, so nothing scrolls sideways. A file GitHub sends no diff for (binary, only renamed,
   too large) says so.
+- **Ctrl+Enter** on a hardware keyboard sends what is being written (a comment, a reply, a comment on a
+  line, a review, a new pull request, a release), as the button under the field does.
 - **Comment on a line**: a tap on a line opens a box under it ("Select a line to comment on it"). "Add to review" keeps the comment as
   **pending**: nothing is sent yet, and it can be deleted. Pending comments live only while the pull request
   is open; leaving it with some asks first.

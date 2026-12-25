@@ -82,6 +82,18 @@ On the screen, in `ui` (`PlatformUi.kt`), given to `RevueApp(app, ui, ...)` and 
   the screen of a check is one `SelectionArea`, so a mouse takes several lines of a log at once. A text
   that is selectable by itself is wrapped in `Selectable`, which adds nothing inside such an area.
 
+A keyboard reaches the screens in two ways, and neither asks which platform it is:
+
+- `Shortcuts` (in `shared`, with tests) is where a screen offers an action: reload, open on GitHub, go to
+  the search field, a tab. A screen calls `OnShortcut(shortcut) { ... }` next to the button that does the
+  same; a screen kept under another is passed over, so the screen in front answers. The registry is
+  `app.shortcuts`. A host maps its keys to `Shortcut` and calls `app.shortcuts.run(shortcut)`, which says
+  whether a screen took it. Android calls nothing, so nothing happens there.
+- Sending what is being written is `Modifier.sendsOnCtrlEnter(enabled, onSend)` on the field, or on the
+  form around it: a screen can show several fields, and the one with the cursor is the one meant. It does
+  what the button does and nothing while the button is disabled. A merge has no such key: it stays a
+  deliberate press.
+
 What a host does: make a `Platform`, make one `AppState` from it, and call `RevueApp` inside its window
 or activity. `RevueApp` applies the theme and the settings and shows `AppRoot`, the stack of screens of a
 phone. Its `chrome(dark)` parameter lets the host colour what is around the screens. Every screen is a

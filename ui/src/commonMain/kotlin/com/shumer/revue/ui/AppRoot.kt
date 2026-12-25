@@ -57,6 +57,7 @@ fun RevueApp(
     RevueTheme(dark) {
         CompositionLocalProvider(
             LocalPlatformUi provides ui,
+            LocalShortcuts provides app.shortcuts,
             LocalCodeFontSize provides settings.codeFontSize,
             LocalLogFontSize provides settings.effectiveLogFontSize,
             LocalCodeFont provides codeFontFamily(settings.codeFont),

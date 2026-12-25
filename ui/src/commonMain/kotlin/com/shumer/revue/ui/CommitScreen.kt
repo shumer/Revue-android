@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import com.shumer.revue.Shortcut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -47,6 +48,8 @@ fun CommitScreen(app: AppState, account: Account, ref: CommitRef, onBack: () -> 
 
     LaunchedEffect(store) { reload() }
     ScreenBackHandler { if (openFile != null) openPath = null else onBack() }
+    OnShortcut(Shortcut.RELOAD, action = reload)
+    OnShortcut(Shortcut.OPEN_ON_GITHUB, enabled = state.commit.valueOrNull != null) { uriHandler.openWeb(state.commit.valueOrNull?.htmlUrl) }
 
     Scaffold(
         topBar = {
