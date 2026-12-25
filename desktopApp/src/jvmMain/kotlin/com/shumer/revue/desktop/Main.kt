@@ -10,7 +10,6 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.shumer.revue.ui.AppState
-import com.shumer.revue.ui.RevueApp
 
 fun main() = application {
     // The build passes the version in, as `VERSION` states it.
@@ -19,12 +18,11 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "Revue",
-        state = rememberWindowState(width = 1100.dp, height = 760.dp),
+        state = rememberWindowState(width = 1400.dp, height = 860.dp),
         // Escape is the way back of a desktop. A field or a dialog that wants the key gets it first.
         onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && backHandlers.back() },
     ) {
         val ui = remember { WindowsPlatformUi(window, app.platform.notifier, backHandlers) }
-        // Nothing opens the app at a pull request yet: that comes with the notifications of Windows.
-        RevueApp(app, ui, target = null, onTargetOpened = {})
+        DesktopApp(app, ui)
     }
 }

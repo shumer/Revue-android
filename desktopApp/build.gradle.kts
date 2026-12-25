@@ -18,6 +18,10 @@ kotlin {
             // Named, not `currentOs`: the app is for Windows, and Compose 1.7 has no build for Windows on ARM,
             // where the x64 one runs under emulation. So it needs an x64 JDK to run, on any Windows.
             implementation(compose.desktop.windows_x64)
+            implementation(compose.material3)
+            implementation(libs.compose.material.icons.core)
+            // The looks that run while the window is on show follow its lifecycle.
+            implementation(libs.lifecycle.runtime.compose)
             // The main thread of a desktop app is the Swing one, and this is what gives it to coroutines.
             implementation(libs.kotlinx.coroutines.swing)
             // The way to call the data protection of Windows from the JVM.

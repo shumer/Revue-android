@@ -351,8 +351,17 @@ a square mask alike. `ic_launcher_monochrome` is the same drawing in one colour 
 `desktopApp` is the app for Windows on Compose Multiplatform Desktop, on the `jvm` target of `shared`. It is
 started with `./gradlew :desktopApp:run`.
 
-- **State of it.** The window shows `RevueApp` of `ui`, so the screens are the ones of the phone, laid out
-  as on a phone. A root of its own for a wide window, with a side panel, is the next step.
+- **The window** (`DesktopRoot.kt`) is laid out for a wide screen, in three parts: a side panel (the
+  account, the two queues with the count of what waits, the repositories, the settings), the list chosen
+  there, and to the right of it what was opened from the list. The screens are the ones of `ui`. The list
+  stays on show whatever is opened, and a mouse has no pull gesture, so reading a list again is a button.
+- **`Navigation`** is where the person is: the list chosen in the side panel and the screens of the right
+  part, the last one on top. What is opened from a list starts the right part over; what is opened from a
+  screen goes on top of it. Another account starts with nothing open.
+- **Copies to remove.** `ui` keeps four things private that the wide root needs, so `DesktopRoot.kt` holds
+  a copy of each, marked as one: the theme and the settings of `RevueApp`, the looks of `AppRoot` that run
+  in the background, the list of a queue, and the screens of the stack with `Layer` and `Screen`. Each
+  goes away when `ui` offers it.
 - **`WindowsPlatform`** is the `Platform` of Windows. The version comes in as the system property
   `revue.version`, which the build sets from `VERSION`. There is no installer and there are no
   notifications yet: `isBuild` says no to every file, so no release counts as an update, and the notifier
