@@ -40,12 +40,10 @@ class WindowsPlatformTest {
     }
 
     @Test
-    fun notificationsAreNotAllowedUntilTheyAreBuilt() {
+    fun notificationsAreNotAllowedUntilTheWindowCanShowThem() {
         assertFalse(platform.notifier.isAllowed)
-        assertTrue(platform.notifier.cadence.contains("not shown on Windows yet"))
-        // Neither may throw: the screens call them whatever the platform can do.
+        // May not throw: the screens post whatever the platform can do.
         platform.notifier.post(emptyList())
-        platform.notifier.schedule(true)
     }
 }
 

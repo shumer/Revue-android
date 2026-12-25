@@ -22,6 +22,12 @@ class Navigation {
         stack = listOf(screen)
     }
 
+    /** Where a clicked notification leads: the review queue, with the pull request next to it when there is one. */
+    fun open(ref: PullRequestRef?) {
+        tab = HomeTab.REVIEW
+        stack = listOfNotNull(ref?.let { Screen.PullRequest(it) })
+    }
+
     /** One step back: the screen on top leaves. */
     fun back() {
         stack = stack.dropLast(1)

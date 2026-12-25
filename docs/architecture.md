@@ -366,9 +366,18 @@ started with `./gradlew :desktopApp:run`.
 - **Density.** Everything is drawn at 0.88 of the size of a phone (`DESKTOP_SCALE`, through `LocalDensity`):
   the sizes of `ui` are for a finger, and a mouse is finer.
 - **`WindowsPlatform`** is the `Platform` of Windows. The version comes in as the system property
-  `revue.version`, which the build sets from `VERSION`. There is no installer and there are no
-  notifications yet: `isBuild` says no to every file, so no release counts as an update, and the notifier
-  says notifications are not allowed and does nothing.
+  `revue.version`, which the build sets from `VERSION`. Updates are not installed yet: `isBuild` says
+  no to every file, so no release counts as an update.
+- **Notifications** (`WindowsNotifier`). Windows shows a notification through an icon next to the clock,
+  so the app keeps one there while it runs (`Tray` of Compose, no library). The window gives the notifier
+  what it cannot have at its creation: the way to show a notification, the look at the queues and
+  whether the window has the focus. Without the icon notifications count as not allowed. The screens
+  look at the queues only while the person is in the window, so `schedule` starts a look of its own
+  every 5 minutes that runs only while the window is behind others or minimized. It stops when the app
+  is closed. A click brings the window back and opens the pull request of the notification next to the
+  review queue (`Navigation.open`). Windows does not say which of several notifications was clicked, so
+  after several the click leads to the review queue. Windows asks nothing before a notification and
+  does not tell the app when the person switched them off in its settings.
 - **`WindowsPlatformUi`** is the `PlatformUi`. A file is chosen and saved through the file dialog of
   Windows (`java.awt.FileDialog`). The way back is Escape: every `BackHandler` on show registers in
   `BackHandlers`, and the window hands the key to the one registered last among the enabled. A field or a

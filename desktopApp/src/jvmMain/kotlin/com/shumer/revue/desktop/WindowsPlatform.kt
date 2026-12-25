@@ -6,7 +6,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import com.shumer.revue.AvailableUpdate
 import com.shumer.revue.Platform
-import com.shumer.revue.ReviewRequestMessage
 import com.shumer.revue.ReviewRequestNotifier
 import com.shumer.revue.TextFile
 import com.shumer.revue.UpdateInstaller
@@ -18,6 +17,7 @@ import java.awt.Frame
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.withContext
 
 /** Windows as the app sees it: the data protection for tokens and a folder of the app's own for its files. */
@@ -32,14 +32,8 @@ class WindowsPlatform(private val directory: File, override val version: String)
             throw UnsupportedOperationException("Revue for Windows cannot install an update yet.")
     }
 
-    /** Notifications of Windows are not built yet: nothing is allowed, so nothing is shown or scheduled. */
-    override val notifier = object : ReviewRequestNotifier {
-        // The queues are still looked at while the window is open, for the count next to the review queue.
-        override val cadence = "Every account is looked at every 5 minutes while the app is open. Notifications are not shown on Windows yet."
-        override val isAllowed = false
-        override fun post(messages: List<ReviewRequestMessage>) {}
-        override fun schedule(enabled: Boolean) {}
-    }
+    /** Review requests are announced through the icon next to the clock, once the window has put it there. */
+    override val notifier = WindowsNotifier(MainScope())
 
     override fun file(name: String): TextFile = PrivateFile(File(directory, name))
 }

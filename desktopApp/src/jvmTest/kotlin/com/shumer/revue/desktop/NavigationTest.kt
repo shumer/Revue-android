@@ -65,3 +65,30 @@ class NavigationTest {
         assertEquals(listOf<Screen>(first), navigation.stack)
     }
 }
+
+class NavigationOpenTest {
+    private val navigation = Navigation()
+    private val ref = PullRequestRef("someone/project", 7)
+
+    @Test
+    fun aNotificationOfOnePullRequestOpensItNextToTheReviewQueue() {
+        navigation.tab = HomeTab.REPOSITORIES
+        navigation.show(Screen.Repository("someone/project"))
+
+        navigation.open(ref)
+
+        assertEquals(HomeTab.REVIEW, navigation.tab)
+        assertEquals(listOf<Screen>(Screen.PullRequest(ref)), navigation.stack)
+    }
+
+    @Test
+    fun aNotificationOfManyOpensTheReviewQueueWithNothingNextToIt() {
+        navigation.tab = HomeTab.MINE
+        navigation.show(Screen.PullRequest(ref))
+
+        navigation.open(null)
+
+        assertEquals(HomeTab.REVIEW, navigation.tab)
+        assertTrue(navigation.stack.isEmpty())
+    }
+}

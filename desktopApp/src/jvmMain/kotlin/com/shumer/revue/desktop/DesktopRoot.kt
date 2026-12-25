@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -55,6 +56,7 @@ import com.shumer.revue.ui.HomeTab
 import com.shumer.revue.ui.LocalLeavesByArrow
 import com.shumer.revue.ui.LocalPlatformUi
 import com.shumer.revue.ui.MessageState
+import com.shumer.revue.ui.OpenTarget
 import com.shumer.revue.ui.QueueList
 import com.shumer.revue.ui.RepositoriesList
 import com.shumer.revue.ui.Screen
@@ -70,18 +72,23 @@ private const val DESKTOP_SCALE = 0.88f
  * chosen there, and next to it what was opened from the list. The lists and the screens are the ones of `ui`.
  */
 @Composable
-fun DesktopRoot(app: AppState) {
+fun DesktopRoot(app: AppState, target: OpenTarget?, onTargetOpened: () -> Unit) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density * DESKTOP_SCALE, density.fontScale)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Columns(app) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Columns(app, target, onTargetOpened) }
     }
 }
 
 @Composable
-private fun Columns(app: AppState) {
+private fun Columns(app: AppState, target: OpenTarget?, onTargetOpened: () -> Unit) {
     val snapshot by app.accounts.state.collectAsState()
     val account = snapshot.selected
     BackgroundWork(app)
+    // A clicked notification names an account. Its pull request opens below, once that account is the chosen one.
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        if (snapshot.accounts.any { it.id == target.account }) app.accounts.select(target.account) else onTargetOpened()
+    }
     if (account == null) {
         AddAccountScreen(app, onBack = null, onSaved = {})
         return
@@ -89,6 +96,11 @@ private fun Columns(app: AppState) {
     // Another account has other lists and nothing of the first one open.
     key(account.id) {
         val navigation = remember { Navigation() }
+        LaunchedEffect(target) {
+            if (target?.account != account.id) return@LaunchedEffect
+            navigation.open(target.ref)
+            onTargetOpened()
+        }
         val listStates = remember { PullRequestQueue.entries.associateWith { LazyListState() } }
         LocalPlatformUi.current.BackHandler(enabled = navigation.stack.isNotEmpty()) { navigation.back() }
         Row(Modifier.fillMaxSize()) {
