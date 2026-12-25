@@ -351,9 +351,16 @@ a square mask alike. `ic_launcher_monochrome` is the same drawing in one colour 
 `desktopApp` is the app for Windows on Compose Multiplatform Desktop, on the `jvm` target of `shared`. It is
 started with `./gradlew :desktopApp:run`.
 
-- **State of it.** A window with two temporary screens, adding an account and the two queues, on the stores of
-  `shared` (`AccountStore`, `PagedStore`). They only prove that the stores run in a desktop window. The real
-  screens come from the `ui` module, and its `AppState` replaces `DesktopState`.
+- **State of it.** The window shows `RevueApp` of `ui`, so the screens are the ones of the phone, laid out
+  as on a phone. A root of its own for a wide window, with a side panel, is the next step.
+- **`WindowsPlatform`** is the `Platform` of Windows. The version comes in as the system property
+  `revue.version`, which the build sets from `VERSION`. There is no installer and there are no
+  notifications yet: `isBuild` says no to every file, so no release counts as an update, and the notifier
+  says notifications are not allowed and does nothing.
+- **`WindowsPlatformUi`** is the `PlatformUi`. A file is chosen and saved through the file dialog of
+  Windows (`java.awt.FileDialog`). The way back is Escape: every `BackHandler` on show registers in
+  `BackHandlers`, and the window hands the key to the one registered last among the enabled. A field or a
+  dialog that wants the key gets it first.
 - **Tokens**: `DpapiTokenVault`. Each token is sealed by the data protection of Windows (DPAPI, through
   `Crypt32Util` of JNA) and kept as one file per account, `tokens/<account id>.token`. The key belongs to
   the Windows user and never reaches the app, so the file is useless for another user or on another machine.
