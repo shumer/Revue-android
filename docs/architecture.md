@@ -51,6 +51,29 @@ Every call goes through `GitHubClient` (`shared/.../GitHubClient.kt`), a port of
 | Waiting for review | `GET /search/issues?q=is:pr is:open review-requested:@me archived:false&sort=updated` |
 | My pull requests | `GET /search/issues?q=is:pr is:open author:@me archived:false&sort=updated` |
 | Checks, review, comments and open threads of the rows | GraphQL `nodes(ids:)` on `PullRequest`, one request per page |
+| Organizations of the user | `GET /user/orgs`, up to 5 pages |
+| Repositories of an owner | `GET /user/repos?affiliation=owner&sort=pushed`, `GET /orgs/{org}/repos?sort=pushed`, 30 a page |
+| Repositories by name | `GET /search/repositories?q={name} in:name fork:true user:{login}` |
+| One repository, with its parent when it is a fork | `GET /repos/{owner}/{name}` |
+| Branches | `GET .../branches`, the first 100 |
+| Files of a branch | `GET .../git/trees/{ref}?recursive=1`, one call, GitHub says when it is cut |
+| A file | `GET .../contents/{path}?ref=`, Base64, at most 1 MB |
+| Blame | GraphQL `object(expression:) { ... on Commit { blame(path:) } }` |
+| History of a branch or a file | `GET .../commits?sha=&path=`, 30 a page |
+| One commit with its files | `GET .../commits/{sha}` |
+| Pull requests of a repository | `GET .../pulls?state=&sort=updated&direction=desc`, 30 a page, plus the marks |
+| Create a pull request | `POST .../pulls` |
+| One check run, its annotations | `GET .../check-runs/{id}`, `.../check-runs/{id}/annotations`, the first 100 |
+| An Actions job, its log | `GET .../actions/jobs/{id}`, `.../actions/jobs/{id}/logs` (text) |
+| Jobs of the newest attempt of a run | `GET .../actions/runs/{id}/jobs?filter=latest` |
+| Re-run a job, cancel a run | `POST .../actions/jobs/{id}/rerun`, `POST .../actions/runs/{id}/cancel` |
+| Workflow runs a release started | `GET .../actions/runs?event=release&branch={tag}` |
+| Releases, the latest one, one release | `GET .../releases`, `.../releases/latest`, `.../releases/{id}` |
+| Tags | `GET .../tags`, the newest 100 |
+| Notes for a release | `POST .../releases/generate-notes` |
+| Create, change, delete a release | `POST .../releases`, `PATCH`/`DELETE .../releases/{id}` |
+| Attach a file | `POST {upload_url}?name=`, on the upload host |
+| Download a file | `GET .../releases/assets/{id}` with `Accept: application/octet-stream` |
 | One pull request | `GET /repos/{owner}/{name}/pulls/{number}` |
 | Conversation | `GET .../issues/{number}/comments`, `.../pulls/{number}/reviews`, `.../pulls/{number}/commits`, `.../issues/{number}/events`, each up to 500 |
 | Review threads | GraphQL `repository.pullRequest.reviewThreads`, 50 a page, every page |
@@ -105,6 +128,27 @@ and are used from the main thread only.
   and the threads of a file whose line is not in the diff any more. Every change goes through one `send`, which lets one
   change run at a time and keeps the last refusal for the screen to show; after a change the part it touched
   is read again.
+- `RepositoryListStore` is the repositories tab of one account: the owners, the selected one, the stars and
+  a `PagedStore` whose loader follows the owner and the search text. Stars and the last owner are kept in
+  `PreferencesFile`, one JSON file for every account.
+- `RepositoryBrowser` is one repository: the branch on screen, its tree (`FileTree` turns GitHub's flat list
+  into folders), the open file (`FileContent`: text, image, binary, too large) and its blame. A load that was
+  overtaken by a change of branch or file is dropped. `CommitStore` is one commit, `NewPullRequestStore` the
+  form for a new pull request.
+- `CheckStore` is one check: the run, its annotations, and for an Actions job the steps and the log, each
+  loading and failing on its own. `JobLog` strips the timestamps and finds the error lines.
+- `ReleaseStore` is one release with the jobs it started; `ReleaseFormStore` sends the form. The list is a
+  `PagedStore` over `releasePage`, which marks the latest release and the builds.
+- A store that changes something sends it through `MutableStateFlow.send` (`PagedStore.kt`): one change at
+  a time, and a refusal kept in the state for the screen to show.
+- **Files.** `GitHubClient.getBytes` and `upload` are the only calls that carry bytes, and `HttpRequest`
+  says so (`wantsBytes`, `bytes`). An upload goes to another host with the token, so `upload` first checks
+  that the address GitHub gave is the upload host of this account over https, and refuses anything else.
+  Files are held in memory, so the app handles them up to 50 MB (`ReleaseRules.ASSET_LIMIT`). The Android
+  side only picks the place: the system file picker gives a `Uri` to read from or write to, so the app asks
+  for no storage permission.
+- `CodeHighlight` colours code without a grammar per language: comments, strings, numbers and common
+  reserved words, by the extension of the file. Small on purpose, and it never changes the text.
 - Pure logic next to it, all with tests: `Timeline` (order, blocks of commits, wording and joining of events,
   the last verdict of each reviewer), `CheckSummary` and `Check.current` (a run that was run again does not
   count), `MergeStanding`, `ReviewRules`, `DiffParser` (the last lines of the hunk a thread was written on),
@@ -129,8 +173,16 @@ and are used from the main thread only.
   folding sections, then the renderer draws each block. Images inside Markdown are not loaded.
 - Avatars go through `Avatar` in `Common.kt`: a letter until the picture is there, and only `https` addresses
   are loaded.
-- Navigation is a small stack in `MainActivity.kt` (queues, then "Add account" or a pull request on top), with
-  the system Back popping it. The scroll positions of the queues are kept above the screens.
+- Navigation is a small stack in `MainActivity.kt` (the first screen, then "Add account", a pull request, a
+  repository, a commit, a check, a release or a form on top), with the system Back popping it. Every screen
+  of the stack stays composed and only the one on top is placed (`Layer`), so going back finds a screen as it
+  was left: its scroll position, its data, a review being written. A screen takes Back through
+  `ScreenBackHandler`, which only answers on the screen on top. The scroll positions of the queues are kept
+  above the screens.
+- `OnShown` runs a load when a screen appears and again when it comes back on top, so a list shows what the
+  screen above it changed.
+- Every paged list is drawn by `pagedItems` in `Common.kt`: the first load, its failure, the empty list, the
+  rows and the next page behave the same everywhere.
 - The activity handles rotation and the light and dark switch itself (`configChanges`), so Compose redraws
   and nothing is rebuilt from nothing.
 - A link that came from GitHub (the pull request page, the SSO authorization page) is opened only when it is
