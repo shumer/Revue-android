@@ -105,7 +105,7 @@ fun CommitsBlock(commits: List<CommitSummary>, onOpen: (sha: String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable { onOpen(commit.sha) }.padding(vertical = 8.dp),
             ) {
-                Text(commit.sha.take(7), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                Text(commit.sha.take(7), style = MaterialTheme.typography.bodySmall, fontFamily = LocalCodeFont.current, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(commit.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -149,7 +149,7 @@ fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions, showC
                 Text(
                     thread.path + thread.line?.let { ":$it" }.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalCodeFont.current,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -248,7 +248,7 @@ private fun HunkLines(lines: List<DiffLine>) {
             Text(
                 "$mark ${line.text}",
                 style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalCodeFont.current,
                 softWrap = false,
                 modifier = Modifier.fillMaxWidth().background(tint.copy(alpha = if (tint == Color.Transparent) 0f else 0.16f)).padding(horizontal = 8.dp, vertical = 1.dp),
             )

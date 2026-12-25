@@ -133,7 +133,7 @@ private fun CommitHeader(commit: CommitDetail) {
                 color = muted,
             )
         }
-        SelectionContainer { Text(commit.sha, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = muted) }
+        SelectionContainer { Text(commit.sha, style = MaterialTheme.typography.bodySmall, fontFamily = LocalCodeFont.current, color = muted) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             commit.stats?.let {
                 Text("+${it.additions}", style = MaterialTheme.typography.labelLarge, color = colors.open)

@@ -119,6 +119,11 @@ class ReviewRequestsTest {
         // A file from an older version has fewer fields, and one that is not ours gives the defaults.
         assertEquals(AppSettings(appearance = Appearance.LIGHT), SettingsStore(MemoryFile("""{"appearance": "LIGHT"}""")).settings.value)
         assertEquals(AppSettings(codeFontSize = 24), SettingsStore(MemoryFile("""{"codeFontSize": 99}""")).settings.value)
+        // A file of an older version has neither of the newer choices and still reads.
+        assertEquals(CodeFont.SYSTEM to false, SettingsStore(MemoryFile("""{"appearance": "DARK"}""")).settings.value.let { it.codeFont to it.showsBothLineNumbers })
+        val chosen = MemoryFile()
+        SettingsStore(chosen).update { it.copy(codeFont = CodeFont.IBM_PLEX_MONO, showsBothLineNumbers = true) }
+        assertEquals(CodeFont.IBM_PLEX_MONO to true, SettingsStore(chosen).settings.value.let { it.codeFont to it.showsBothLineNumbers })
         val broken = SettingsStore(MemoryFile("{"))
         assertEquals(AppSettings(), broken.settings.value)
         assertTrue(broken.error != null)

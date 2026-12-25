@@ -250,7 +250,7 @@ private fun AnnotationRow(annotation: CheckAnnotation) {
                 style = MaterialTheme.typography.labelLarge,
                 color = color,
             )
-            Text(annotation.path + annotation.startLine?.let { ":$it" }.orEmpty(), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(annotation.path + annotation.startLine?.let { ":$it" }.orEmpty(), style = MaterialTheme.typography.bodySmall, fontFamily = LocalCodeFont.current, color = MaterialTheme.colorScheme.onSurfaceVariant)
             annotation.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }

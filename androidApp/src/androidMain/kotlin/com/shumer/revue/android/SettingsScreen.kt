@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.shumer.revue.Appearance
 import com.shumer.revue.AppSettings
+import com.shumer.revue.CodeFont
 import com.shumer.revue.ErrorText
 import kotlinx.coroutines.launch
 
@@ -56,7 +57,18 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                 }
             }
 
-            Text("Code font size", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+            Text("Code font", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                CodeFont.entries.forEachIndexed { index, each ->
+                    SegmentedButton(
+                        selected = settings.codeFont == each,
+                        onClick = { app.settings.update { it.copy(codeFont = each) } },
+                        shape = SegmentedButtonDefaults.itemShape(index, CodeFont.entries.size),
+                        // Three names do not fit next to a check mark.
+                        icon = {},
+                    ) { Text(each.title, maxLines = 1) }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
                     value = settings.codeFontSize.toFloat(),
@@ -67,8 +79,20 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                 )
                 Text("${settings.codeFontSize}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
             }
-            Text("Files, diffs, blame and logs are shown at this size.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Files, diffs, blame, logs and code in comments are shown in this font, at this size.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             CodeText(AnnotatedString("val page = api.releases(page + 1)"), indentation = 0)
+
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show both line numbers in a diff", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "The line of the old file next to the line of the new one. It takes the width of about six characters of code.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.showsBothLineNumbers, onCheckedChange = { on -> app.settings.update { it.copy(showsBothLineNumbers = on) } })
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                 Column(Modifier.weight(1f)) {

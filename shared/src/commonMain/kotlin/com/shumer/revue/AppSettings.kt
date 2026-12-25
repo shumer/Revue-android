@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 
 enum class Appearance(val title: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
+/** The font of code. The system has one monospaced font; the others travel inside the app. */
+enum class CodeFont(val title: String) { SYSTEM("System"), JETBRAINS_MONO("JetBrains Mono"), IBM_PLEX_MONO("IBM Plex Mono") }
+
 /** What the person chose in the settings. Every field has a default, so a file written by an older version still reads. */
 @Serializable
 data class AppSettings(
@@ -17,6 +20,9 @@ data class AppSettings(
     val notifiesReviewRequests: Boolean = true,
     /** Whether the app looks for a newer release by itself. "Check now" works either way. */
     val checksForUpdates: Boolean = true,
+    val codeFont: CodeFont = CodeFont.SYSTEM,
+    /** The line number of the old file next to the one of the new file. Off: a phone is narrow, and a comment names one. */
+    val showsBothLineNumbers: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_CODE_FONT_SIZE = 12

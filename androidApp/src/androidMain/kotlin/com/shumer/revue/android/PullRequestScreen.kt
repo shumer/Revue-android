@@ -437,7 +437,7 @@ private fun BranchName(name: String) {
     Text(
         name,
         style = MaterialTheme.typography.bodyMedium,
-        fontFamily = FontFamily.Monospace,
+        fontFamily = LocalCodeFont.current,
         color = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier
             .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp))

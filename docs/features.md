@@ -45,13 +45,19 @@ What Revue for Android does today. Updated in the same commit as the feature it 
 
 ## Repositories
 
-- The third tab. An owner picker (you or one of your organizations; remembered per account), and the
-  repositories of that owner, most recently pushed first, 30 at a time. A row shows the name, a lock for a
-  private one, the description, the language and when it was last pushed.
+- The third tab. An owner picker and the repositories of that owner, most recently pushed first, 30 at a
+  time. The picker lists "My repositories" (your own, forks included) and your organizations by name. Until
+  you choose, the first organization is shown when there is one, because your own list holds forks named
+  like their originals; the choice is remembered per account.
+- A row is the same everywhere: the name, a lock for a private one, the description, and a line with the
+  owner, the language, when it was last pushed and "fork" for a fork. A long line is cut at the owner's end,
+  never at the name.
 - **Search** by name runs on GitHub (forks included), so it covers every repository of the owner. Typing
   "owner/name#12" or the address of a pull request page offers to open that pull request instead.
-- **Starred**: the star on a row keeps the repository at the top of the tab. Stars are kept in the app per
-  account, not on GitHub.
+- **Starred**: the star on a row keeps the repository at the top of the tab, whichever owner is chosen, and
+  it is not repeated in the list under it. A starred fork says what it was made from ("fork of owner/name").
+  Stars are kept in the app per account, not on GitHub.
+- A fork says "Fork of owner/name" on its own screen, and a tap there opens the original.
 
 ## Repository
 
@@ -192,7 +198,7 @@ Opened by a tap on a row. One column, read from top to bottom:
   name whole with its folder under it, the added and removed lines, "Added", "Removed" or "Renamed from ..."
   when the file was not simply edited, and how many unresolved threads and pending comments it has.
 - **The diff** of a file, opened by a tap: the hunks with one line number (the line in the new file, or in
-  the old one for a removed line), added and removed lines tinted, and the code in the same colours as in
+  the old one for a removed line; both with the setting for it), added and removed lines tinted, and the code in the same colours as in
   a file. A long line wraps under its own code,
   keeping its indentation, so nothing scrolls sideways. A file GitHub sends no diff for (binary, only renamed,
   too large) says so.
@@ -212,7 +218,11 @@ Opened by a tap on a row. One column, read from top to bottom:
 Opened from the account sheet.
 
 - **Theme**: System, Light or Dark.
-- **Code font size**, 9 to 24, for files, diffs, blame and logs. The font is the monospaced one of the phone.
+- **Code font**: the monospaced font of the phone, JetBrains Mono or IBM Plex Mono, and its size, 9 to 24.
+  Files, diffs, blame, logs, code inside comments and the names of files and branches are shown in it.
+  Characters are never joined into ligatures: "!=" stays two characters.
+- **Show both line numbers in a diff**, off by default: the line of the old file next to the line of the new
+  one. It takes the width of about six characters of code; long lines wrap as before.
 - **Review requests**: a notification when a pull request starts waiting for your review. Every account is
   looked at every 5 minutes while the app is open, and about every 15 minutes in the background (the
   shortest period Android allows; the system may stretch it to save the battery). What was already seen is
@@ -251,7 +261,6 @@ Parts of the Mac app that were left out on purpose:
 - **Keyboard shortcuts and the side column of a wide window**: there is no keyboard and one column.
 - **Quick open** as a panel of its own: the search field of the Repositories tab does the same job (stars
   on top, search on GitHub, "owner/name#12" and the address of a pull request).
-- **The choice of a code font**: Android has one monospaced font; the size can be chosen.
 
 ## Not built yet
 
@@ -261,6 +270,5 @@ description of a pull request, teams as reviewers.
 
 Only here:
 
-- A diff shows one line number, not both sides at once.
 - A file attached to a release, or saved from one, is held in memory, so it is limited to 50 MB.
 - The Windows desktop app.

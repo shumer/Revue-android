@@ -78,7 +78,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
+import com.shumer.revue.CodeFont
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.shumer.revue.PullRequestStatus
@@ -157,11 +159,28 @@ fun coloured(text: String, spans: List<CodeSpan>, palette: Map<CodeToken, Color>
 /** The size of code, chosen in the settings. */
 val LocalCodeFontSize = compositionLocalOf { AppSettings.DEFAULT_CODE_FONT_SIZE }
 
+/** The font of code, chosen in the settings. Everything that shows code or a name from code reads it here. */
+val LocalCodeFont = compositionLocalOf<FontFamily> { FontFamily.Monospace }
+
+/** Whether a diff shows the line number of the old file next to the one of the new file. */
+val LocalBothLineNumbers = compositionLocalOf { false }
+
+/** The system's monospaced font, or one of the two that travel inside the app. */
+val CodeFont.family: FontFamily
+    get() = when (this) {
+        CodeFont.SYSTEM -> FontFamily.Monospace
+        CodeFont.JETBRAINS_MONO -> FontFamily(Font(R.font.jetbrains_mono_regular))
+        CodeFont.IBM_PLEX_MONO -> FontFamily(Font(R.font.ibm_plex_mono_regular))
+    }
+
+/** In a review "!=" has to look like the two characters it is, so a font does not join them into one sign. */
+const val NO_LIGATURES = "liga 0, calt 0"
+
 /** The style of files, diffs, blame and logs. */
 @Composable
 fun codeStyle(): TextStyle {
     val size = LocalCodeFontSize.current
-    return MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
+    return MaterialTheme.typography.bodySmall.copy(fontFamily = LocalCodeFont.current, fontFeatureSettings = NO_LIGATURES, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
 }
 
 /** A line of code that wraps under its own code, keeping its indentation, instead of scrolling sideways. */

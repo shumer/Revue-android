@@ -202,6 +202,10 @@ and are used from the main thread only.
   account and the pull request in its intent; `MainActivity` is `singleTop`, reads them in `onCreate` and
   `onNewIntent`, and `AppRoot` switches the account and opens the pull request. The token is never part of
   an intent or a notification.
+- **Repositories tab.** `RepositoryListStore.open` reads the owners and the first page; until an owner was
+  chosen the organizations are read first and the first of them becomes the choice. `listed` leaves the
+  starred repositories out of the list under them, and `completeStars` asks GitHub what a starred fork was
+  made from, because a list of repositories does not say.
 - **Updates.** `UpdateCheck` in `shared` decides which release counts and `SemanticVersion` compares
   versions; `UpdateStore` reads `releases/latest` of `shumer/Revue-android` with a client that has no token,
   and gives the bytes of the APK to an installer it is constructed with. On Android that is `Updater`: it
@@ -210,6 +214,10 @@ and are used from the main thread only.
   launch and every six hours. `UpdateNotice` is the one row shown in the queues and in the settings.
 - `KeepCurrent` reads a list when its screen is shown, when the app comes back to the front and every
   minute while it stays there; it stops for a screen under another one and for an app in the background.
+- `LocalCodeFont` carries the font the same way, and everything that shows code or a name from code reads
+  it there: `codeStyle()`, the code of Markdown, file paths, branch names. The two fonts that are not the
+  system's are files in `res/font`, with their licences in `licenses/`. `LocalBothLineNumbers` tells a
+  line of a diff whether to draw the old number too.
 - `LocalCodeFontSize` carries the size chosen in the settings to `codeStyle()`, which every file, diff,
   blame and log is drawn with. `LocalMentions` gives every comment field under a pull request the people
   it can name; `CommentField` shows them above the field, where the keyboard does not cover them.

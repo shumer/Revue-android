@@ -71,7 +71,11 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             RevueTheme(dark) {
-                CompositionLocalProvider(LocalCodeFontSize provides settings.codeFontSize) {
+                CompositionLocalProvider(
+                    LocalCodeFontSize provides settings.codeFontSize,
+                    LocalCodeFont provides remember(settings.codeFont) { settings.codeFont.family },
+                    LocalBothLineNumbers provides settings.showsBothLineNumbers,
+                ) {
                     AppRoot(app, target.value) { target.value = null }
                 }
             }
@@ -193,6 +197,7 @@ private fun AppRoot(app: AppState, target: OpenTarget?, onTargetOpened: () -> Un
                             is Screen.Repository -> RepositoryScreen(
                                 app, account, screen.fullName,
                                 onBack = back,
+                                onOpenRepository = { stack = stack + Screen.Repository(it) },
                                 onOpenCommit = { stack = stack + Screen.Commit(it) },
                                 onOpenPullRequest = { stack = stack + Screen.PullRequest(it) },
                                 onNewPullRequest = { stack = stack + Screen.NewPullRequest(screen.fullName) },

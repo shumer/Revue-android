@@ -1,6 +1,8 @@
 package com.shumer.revue
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +51,11 @@ data class RepositoryListState(
     val starred: List<Repository> = emptyList(),
     /** What the list is searched for by name; empty shows the most recently pushed. */
     val search: String = "",
-)
+) {
+    /** The rows under the starred ones: a starred repository is shown once, at the top. A search shows everything it found. */
+    fun listed(items: List<Repository>): List<Repository> =
+        if (search.isEmpty()) items.filter { item -> starred.none { it.id == item.id } } else items
+}
 
 /**
  * The repositories of one account: who owns them, the starred ones, and the list of one owner, paged.
@@ -74,6 +80,16 @@ class RepositoryListStore(private val account: Account, private val client: GitH
         if (now.search.isEmpty()) client.repositories(now.selectedScope, page) else client.searchRepositories(listOf(now.selectedScope), now.search, page)
     }
 
+    /**
+     * Reads the owners and the first page. Until an owner was chosen the organizations are read first,
+     * because they decide whose list it is; afterwards both are read at once.
+     */
+    suspend fun open() = coroutineScope {
+        if (preferences.of(account.id).scopeLogin == null) loadScopes() else launch { loadScopes() }
+        launch { completeStars() }
+        if (list.state.value.first is Loadable.Idle) list.reload()
+    }
+
     /** Reads the organizations, a few pages at most. The owner menu works with the user alone, so a failure only shortens it. */
     suspend fun loadScopes() {
         val organizations = mutableListOf<RepositoryScope>()
@@ -89,7 +105,10 @@ class RepositoryListStore(private val account: Account, private val client: GitH
             // Losing this error is right: what was read so far is still offered, and the list itself reports its own failures.
         }
         val scopes = listOf(user) + organizations.sortedBy { it.login.lowercase() }
-        current.update { state -> state.copy(scopes = scopes, selectedScope = scopes.firstOrNull { it.login == state.selectedScope.login } ?: state.selectedScope) }
+        // Nobody chose yet: someone with organizations works in them, and their own list holds forks named like the originals.
+        val first = scopes.getOrNull(1)?.takeIf { preferences.of(account.id).scopeLogin == null }
+        if (first != null) preferences.update(account.id) { it.copy(scopeLogin = first.login) }
+        current.update { state -> state.copy(scopes = scopes, selectedScope = first ?: scopes.firstOrNull { it.login == state.selectedScope.login } ?: state.selectedScope) }
     }
 
     suspend fun select(scope: RepositoryScope) {
@@ -113,6 +132,23 @@ class RepositoryListStore(private val account: Account, private val client: GitH
         val starred = current.value.starred.let { all -> if (all.any { it.id == repository.id }) all.filter { it.id != repository.id } else all + repository }
         current.update { it.copy(starred = starred) }
         preferences.update(account.id) { it.copy(starred = starred) }
+    }
+
+    /** Finds what the starred forks were made from: a list does not say, one repository does. */
+    suspend fun completeStars() {
+        for (fork in current.value.starred.filter { it.fork && it.parent == null }) {
+            val whole = try {
+                client.repository(fork.fullName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Losing this error is right: the row keeps saying "fork" and the next opening tries again.
+                continue
+            }
+            val starred = current.value.starred.map { if (it.id == whole.id) whole else it }
+            current.update { it.copy(starred = starred) }
+            preferences.update(account.id) { it.copy(starred = starred) }
+        }
     }
 
     companion object {

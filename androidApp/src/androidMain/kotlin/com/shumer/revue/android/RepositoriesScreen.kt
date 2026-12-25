@@ -54,10 +54,7 @@ fun RepositoriesList(
     val pullRequest = QuickOpen.pullRequest(text)
 
     LaunchedEffect(store) {
-        app.scope.launch {
-            if (store.list.state.value.first is com.shumer.revue.Loadable.Idle) store.list.reload()
-        }
-        app.scope.launch { store.loadScopes() }
+        app.scope.launch { store.open() }
     }
     // GitHub is asked only for a text that stayed for a moment; every key press restarts the wait.
     LaunchedEffect(text) {
@@ -72,13 +69,13 @@ fun RepositoriesList(
                 TextButton(onClick = { owners = true }) {
                     Avatar(state.selectedScope.owner, 24.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(state.selectedScope.login, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                    Text(state.selectedScope.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Choose the owner")
                 }
                 DropdownMenu(expanded = owners, onDismissRequest = { owners = false }) {
                     for (scope in state.scopes) {
                         DropdownMenuItem(
-                            text = { Text(scope.login) },
+                            text = { Text(scope.title) },
                             leadingIcon = { Avatar(scope.owner, 24.dp) },
                             onClick = {
                                 owners = false
@@ -111,25 +108,32 @@ fun RepositoriesList(
                 item(key = "starred-title") { ListTitle("Starred") }
                 items(state.starred.size, key = { "starred-${state.starred[it].id}" }) { index ->
                     val repository = state.starred[index]
-                    RepositoryRow(repository, now, starred = true, showOwner = true, onStar = { store.toggleStar(repository) }, onClick = { onOpen(repository.fullName) })
+                    RepositoryRow(repository, now, starred = true, onStar = { store.toggleStar(repository) }, onClick = { onOpen(repository.fullName) })
                 }
                 item(key = "list-title") { ListTitle("Most recently pushed") }
             }
             pagedItems(
-                state = list,
+                // A starred repository stands at the top and is not repeated here.
+                state = list.copy(items = state.listed(list.items)),
                 key = { it.id },
                 failure = "Could not load the repositories",
                 onReload = { app.scope.launch { store.list.reload() } },
                 onLoadMore = { app.scope.launch { store.list.loadMore() } },
                 empty = {
-                    MessageState(
+                    // Every repository of the owner is starred and stands above: there is nothing to say here.
+                    if (list.items.isEmpty()) MessageState(
                         "No repositories",
                         if (state.search.isEmpty()) "${state.selectedScope.login} has no repositories this token can see." else "GitHub found no repository of ${state.selectedScope.login} with \"${state.search}\" in its name.",
                         Modifier.fillMaxWidth(),
                     )
                 },
             ) { repository ->
-                RepositoryRow(repository, now, starred = state.starred.any { it.id == repository.id }, showOwner = false, onStar = { store.toggleStar(repository) }, onClick = { onOpen(repository.fullName) })
+                RepositoryRow(repository, now, starred = state.starred.any { it.id == repository.id },
+                    onStar = {
+                        store.toggleStar(repository)
+                        // A list does not say what a fork was made from, so a starred fork asks for it.
+                        app.scope.launch { store.completeStars() }
+                    }, onClick = { onOpen(repository.fullName) })
             }
         }
     }
@@ -146,7 +150,7 @@ fun ListTitle(text: String) {
 }
 
 @Composable
-private fun RepositoryRow(repository: Repository, now: Instant, starred: Boolean, showOwner: Boolean, onStar: () -> Unit, onClick: () -> Unit) {
+private fun RepositoryRow(repository: Repository, now: Instant, starred: Boolean, onStar: () -> Unit, onClick: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -155,7 +159,8 @@ private fun RepositoryRow(repository: Repository, now: Instant, starred: Boolean
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (showOwner) repository.fullName else repository.name,
+                    // The name alone, the same in every section. The owner is in the line under it, which may be cut.
+                    repository.name,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -171,12 +176,13 @@ private fun RepositoryRow(repository: Repository, now: Instant, starred: Boolean
                 Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val notes = listOfNotNull(
+                repository.owner.login,
                 repository.language,
                 repository.pushedAt?.let { "pushed ${RelativeTime.describe(it, now)}" },
-                "fork".takeIf { repository.fork },
+                repository.forkNote,
                 "archived".takeIf { repository.archived },
             )
-            if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
+            Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onStar) {
             Icon(

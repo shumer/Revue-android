@@ -46,6 +46,11 @@ An update installs over the previous build and keeps the accounts, as long as bo
 key. Tokens are encrypted with a key in the Android Keystore of the device, so they do not survive a
 reinstall after an uninstall, or a move to another phone: add the account again there.
 
+## Fonts
+
+The app carries two fonts for code, both under the SIL Open Font License 1.1: JetBrains Mono
+(`licenses/JetBrainsMono-OFL.txt`) and IBM Plex Mono (`licenses/IBMPlexMono-OFL.txt`).
+
 ## Version
 
 `VERSION` holds the version name. The version code is the number of commits.

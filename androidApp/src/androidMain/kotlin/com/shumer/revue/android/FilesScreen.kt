@@ -158,7 +158,7 @@ fun FileDiff(
         item(key = "path") {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SelectionContainer {
-                    Text(file.path, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(file.path, style = MaterialTheme.typography.bodySmall, fontFamily = LocalCodeFont.current, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 statusText(file)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(
@@ -247,15 +247,19 @@ private fun CodeLine(line: DiffLine, text: AnnotatedString, selected: Boolean, o
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 2.dp),
     ) {
-        // One number: the line in the new file, or in the old one for a removed line. It is the one a comment names.
-        Text(
-            (line.newNumber ?: line.oldNumber)?.toString().orEmpty(),
-            style = code,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.width(44.dp),
-        )
+        // One number by default: the line in the new file, or in the old one for a removed line. It is the
+        // one a comment names. With both, the old file's number stands first, as on GitHub.
+        val numbers = if (LocalBothLineNumbers.current) listOf(line.oldNumber, line.newNumber) else listOf(line.newNumber ?: line.oldNumber)
+        for (number in numbers) {
+            Text(
+                number?.toString().orEmpty(),
+                style = code,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.width(44.dp),
+            )
+        }
         Text(mark, style = code, textAlign = TextAlign.Center, modifier = Modifier.width(20.dp))
         CodeText(text, line.indentation, Modifier.weight(1f).padding(end = 8.dp))
     }

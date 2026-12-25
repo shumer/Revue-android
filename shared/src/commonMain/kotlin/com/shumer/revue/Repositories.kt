@@ -10,6 +10,9 @@ data class RepositoryScope(val kind: Kind, val login: String, val avatarUrl: Str
     enum class Kind { USER, ORGANIZATION }
 
     val owner: Owner get() = Owner(login, avatarUrl)
+
+    /** What the owner picker calls it. The user's own entry is not their login: that reads as the name of the account. */
+    val title: String get() = if (kind == Kind.USER) "My repositories" else login
 }
 
 @Serializable
@@ -28,7 +31,10 @@ data class Repository(
     @SerialName("html_url") val htmlUrl: String,
     /** The repository a fork was made from. Only a single repository carries it, not a row of a list. */
     val parent: Repository? = null,
-)
+) {
+    /** "fork of owner/name" once the original is known, "fork" until then, null for a repository that is not one. */
+    val forkNote: String? get() = if (fork) parent?.let { "fork of ${it.fullName}" } ?: "fork" else null
+}
 
 @Serializable
 data class Branch(val name: String)

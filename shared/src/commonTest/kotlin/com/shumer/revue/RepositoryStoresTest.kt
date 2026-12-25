@@ -23,11 +23,15 @@ class RepositoryStoresTest {
         val file = MemoryFile()
         val store = RepositoryListStore(account, client(transport), PreferencesFile(file))
         assertEquals(listOf("octo"), store.state.value.scopes.map { it.login })
-        store.loadScopes()
+        store.open()
         assertEquals(listOf("octo", "Acme", "zeta"), store.state.value.scopes.map { it.login })
-        store.list.reload()
-        assertEquals(listOf("revue"), store.list.state.value.items.map { it.name })
+        assertEquals(listOf("My repositories", "Acme", "zeta"), store.state.value.scopes.map { it.title })
+        // Nobody chose yet, so the first organization is on screen, not the user's own repositories.
+        assertEquals("Acme", store.state.value.selectedScope.login)
+        assertEquals(listOf("site"), store.list.state.value.items.map { it.name })
 
+        store.select(store.state.value.scopes[0])
+        assertEquals(listOf("revue"), store.list.state.value.items.map { it.name })
         store.select(store.state.value.scopes[1])
         assertEquals(listOf("site"), store.list.state.value.items.map { it.name })
         store.search(" fou ")
@@ -149,5 +153,52 @@ class RepositoryStoresTest {
         browser.open("README.md")
         assertIs<Loadable.Failed>(browser.state.value.file)
         assertIs<Loadable.Loaded<*>>(browser.state.value.tree)
+    }
+
+    @Test
+    fun aChosenOwnerIsKeptAndWithoutOrganizationsTheUserStays() = runTest {
+        val transport = StubTransport.replies(
+            "/user/orgs" to Reply(body = """[{"login": "Acme"}]"""),
+            "/user/repos" to Reply(body = "[${repositoryJson(1, "revue")}]"),
+        )
+        val file = MemoryFile()
+        PreferencesFile(file).update(account.id) { it.copy(scopeLogin = "octo") }
+        val chosen = RepositoryListStore(account, client(transport), PreferencesFile(file))
+        chosen.open()
+        assertEquals("octo", chosen.state.value.selectedScope.login)
+        assertEquals(listOf("revue"), chosen.list.state.value.items.map { it.name })
+
+        val alone = RepositoryListStore(account, client(StubTransport.replies("/user/orgs" to Reply(body = "[]"), "/user/repos" to Reply(body = "[]"))), PreferencesFile(MemoryFile()))
+        alone.open()
+        assertEquals(RepositoryScope.Kind.USER, alone.state.value.selectedScope.kind)
+        assertTrue(alone.list.state.value.items.isEmpty())
+    }
+
+    @Test
+    fun aStarredRepositoryIsListedOnceAndAStarredForkLearnsItsOriginal() = runTest {
+        fun fork(parent: String = "") = repositoryJson(5, "site", extra = """, "fork": true$parent""")
+        val transport = StubTransport.sequences(
+            "/repos/octo/site" to listOf(Reply(status = 500, body = """{"message": "Boom"}"""), Reply(body = fork(""", "parent": ${repositoryJson(9, "site", "Acme")}"""))),
+        )
+        val file = MemoryFile()
+        val store = RepositoryListStore(account, client(transport), PreferencesFile(file))
+        val starred = GitHubClient.json.decodeFromString(Repository.serializer(), fork())
+        val other = GitHubClient.json.decodeFromString(Repository.serializer(), repositoryJson(6, "tools"))
+        assertTrue(starred.fork)
+        assertNull(other.forkNote)
+        assertEquals(listOf(5L, 6L), store.state.value.listed(listOf(starred, other)).map { it.id })
+        store.toggleStar(starred)
+        assertEquals(listOf(6L), store.state.value.listed(listOf(starred, other)).map { it.id })
+        assertEquals(listOf(5L, 6L), store.state.value.copy(search = "s").listed(listOf(starred, other)).map { it.id })
+
+        // The first look fails and the row keeps saying "fork"; the next one finds the original and keeps it.
+        store.completeStars()
+        assertEquals("fork", store.state.value.starred.single().forkNote)
+        store.completeStars()
+        assertEquals("fork of Acme/site", store.state.value.starred.single().forkNote)
+        assertEquals("fork of Acme/site", RepositoryListStore(account, client(transport), PreferencesFile(file)).state.value.starred.single().forkNote)
+        val asked = transport.requests.size
+        store.completeStars()
+        assertEquals(asked, transport.requests.size)
     }
 }

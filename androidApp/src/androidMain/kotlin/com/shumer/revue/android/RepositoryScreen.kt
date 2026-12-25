@@ -66,6 +66,7 @@ fun RepositoryScreen(
     account: Account,
     fullName: String,
     onBack: () -> Unit,
+    onOpenRepository: (String) -> Unit,
     onOpenCommit: (CommitRef) -> Unit,
     onOpenPullRequest: (PullRequestRef) -> Unit,
     onNewPullRequest: () -> Unit,
@@ -138,6 +139,15 @@ fun RepositoryScreen(
             repository == null || browser == null || client == null -> Box(body, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else -> Column(body) {
                 Text(fullName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                // A fork looks like its original in every list, so it says what it is and leads there.
+                repository.parent?.let { parent ->
+                    Text(
+                        "Fork of ${parent.fullName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onOpenRepository(parent.fullName) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
                 // The branch on screen; Code and Commits follow it. The first 100 branches are offered.
                 Picker(
                     label = "Branch",
@@ -264,7 +274,7 @@ private fun FileView(app: AppState, browser: RepositoryBrowser, state: BrowserSt
     var view by remember(path) { mutableStateOf(FileViewKind.SOURCE) }
     val isText = state.file.valueOrNull is FileContent.Text
     Column(Modifier.fillMaxSize()) {
-        Text(path, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(path, style = MaterialTheme.typography.bodySmall, fontFamily = LocalCodeFont.current, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
             for (kind in FileViewKind.entries) {
                 // Blame is for text; the history works for any file.
@@ -331,7 +341,7 @@ private fun SourceLine(number: Int, text: String, spans: List<CodeSpan>, palette
         Text(
             number.toString(),
             style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = LocalCodeFont.current,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
             maxLines = 1,

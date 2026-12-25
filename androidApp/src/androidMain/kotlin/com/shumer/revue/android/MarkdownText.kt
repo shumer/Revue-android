@@ -44,12 +44,15 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun RenderedMarkdown(text: String) {
     val type = MaterialTheme.typography
+    val code = type.bodyMedium.copy(fontFamily = LocalCodeFont.current, fontFeatureSettings = NO_LIGATURES)
     Markdown(
         content = text,
         colors = markdownColor(),
         // The renderer's own headings are display sizes, far too large inside a comment.
         typography = markdownTypography(
             h1 = type.titleLarge, h2 = type.titleMedium, h3 = type.titleMedium, h4 = type.titleSmall, h5 = type.titleSmall, h6 = type.titleSmall,
+            // Code in a comment is in the font chosen for code.
+            code = code, inlineCode = code,
         ),
         // Pictures are loaded by Coil, without the token: one in a private repository stays a link.
         imageTransformer = Coil3ImageTransformerImpl,
