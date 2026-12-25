@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** The state of something fetched from GitHub. */
 sealed interface Loadable<out Value> {
@@ -11,6 +12,32 @@ sealed interface Loadable<out Value> {
     data object Loading : Loadable<Nothing>
     data class Loaded<Value>(val value: Value) : Loadable<Value>
     data class Failed(val error: Throwable) : Loadable<Nothing>
+}
+
+/** A state that shows a change on its way to GitHub and the last one GitHub refused. */
+interface SendingState<Self> {
+    val isSending: Boolean
+    fun sending(isSending: Boolean): Self
+    fun refused(error: Throwable?): Self
+}
+
+/**
+ * Sends one change at a time and keeps a refusal for the screen to show. Returns the result, or null when
+ * another change is on its way or GitHub refused. Every store that changes something goes through this.
+ */
+suspend fun <State : SendingState<State>, Value> MutableStateFlow<State>.send(change: suspend () -> Value): Value? {
+    if (value.isSending) return null
+    update { it.sending(true).refused(null) }
+    return try {
+        change()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        update { it.refused(e) }
+        null
+    } finally {
+        update { it.sending(false) }
+    }
 }
 
 data class PagedState<Item>(

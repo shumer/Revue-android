@@ -41,7 +41,11 @@ data class Check(
     /** When it ran. A commit status and a check that has not started carry neither. */
     val startedAt: Instant? = null,
     val completedAt: Instant? = null,
+    /** The check run behind this row, which opens inside the app. Null for a commit status, which is only a link. */
+    val run: Run? = null,
 ) {
+    data class Run(val id: Long, val isActionsJob: Boolean)
+
     companion object {
         /**
          * Leaves out the runs that were run again. A commit keeps every run it ever had, so a job that failed
@@ -62,7 +66,7 @@ data class Check(
 @Serializable
 private class CheckRunList(@SerialName("check_runs") val checkRuns: List<Run>) {
     @Serializable
-    class App(val name: String)
+    class App(val name: String, val slug: String? = null)
 
     @Serializable
     class Run(
@@ -75,7 +79,11 @@ private class CheckRunList(@SerialName("check_runs") val checkRuns: List<Run>) {
         @SerialName("started_at") @Serializable(InstantSerializer::class) val startedAt: Instant? = null,
         @SerialName("completed_at") @Serializable(InstantSerializer::class) val completedAt: Instant? = null,
     ) {
-        val check get() = Check("run-$id", name, CheckState.of(status, conclusion), app?.name, htmlUrl, startedAt, completedAt)
+        val check
+            get() = Check(
+                "run-$id", name, CheckState.of(status, conclusion), app?.name, htmlUrl, startedAt, completedAt,
+                Check.Run(id, isActionsJob = app?.slug == CheckRunDetail.ACTIONS_SLUG),
+            )
     }
 }
 

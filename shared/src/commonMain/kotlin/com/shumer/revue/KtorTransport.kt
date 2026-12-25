@@ -6,6 +6,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.HttpMethod
 import io.ktor.util.toMap
 import kotlinx.coroutines.CancellationException
@@ -26,8 +27,13 @@ class KtorTransport : HttpTransport {
                 request.query.forEach { (name, value) -> parameter(name, value) }
                 request.headers.forEach { (name, value) -> header(name, value) }
                 request.body?.let { setBody(it) }
+                request.bytes?.let { setBody(it) }
             }
             val headers = response.headers.toMap().mapValues { it.value.joinToString(", ") }
+            // A refusal is text even where a file was asked for, and its reason is what the person is shown.
+            if (request.wantsBytes && response.status.value in 200..299) {
+                return HttpReply(response.status.value, ResponseHeaders(headers), "", response.readRawBytes())
+            }
             return HttpReply(response.status.value, ResponseHeaders(headers), response.bodyAsText())
         } catch (e: CancellationException) {
             throw e

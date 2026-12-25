@@ -59,10 +59,13 @@ data class NewPullRequestState(
     val targetBranches: Loadable<List<String>> = Loadable.Idle,
     val head: String? = null,
     val base: String? = null,
-    val isSending: Boolean = false,
+    override val isSending: Boolean = false,
     /** GitHub refused to create it. The form keeps what was typed. */
     val error: Throwable? = null,
-) {
+) : SendingState<NewPullRequestState> {
+    override fun sending(isSending: Boolean) = copy(isSending = isSending)
+    override fun refused(error: Throwable?) = copy(error = error)
+
     fun problem(title: String): String? = NewPullRequestRules.problem(title, head, base, sameRepository = source?.id == target?.id)
 }
 
@@ -156,19 +159,9 @@ class NewPullRequestStore(
         val now = current.value
         val source = now.source
         val target = now.target
-        if (now.isSending || now.problem(title) != null || source == null || target == null || now.head == null || now.base == null) return null
-        current.update { it.copy(isSending = true, error = null) }
-        return try {
-            val head = NewPullRequestRules.head(now.head, source, target)
-            val created = client.createPullRequest(target.fullName, title.trim(), head, now.base, body.trim().ifEmpty { null }, draft)
-            PullRequestRef(target.fullName, created.number)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            current.update { it.copy(error = e) }
-            null
-        } finally {
-            current.update { it.copy(isSending = false) }
-        }
+        if (now.problem(title) != null || source == null || target == null || now.head == null || now.base == null) return null
+        val head = NewPullRequestRules.head(now.head, source, target)
+        val created = current.send { client.createPullRequest(target.fullName, title.trim(), head, now.base, body.trim().ifEmpty { null }, draft) }
+        return created?.let { PullRequestRef(target.fullName, it.number) }
     }
 }

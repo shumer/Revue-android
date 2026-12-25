@@ -2,7 +2,7 @@ package com.shumer.revue
 
 /** Answers requests from a table keyed by URL path and records what was asked. */
 class StubTransport private constructor(private val replies: MutableMap<String, List<Reply>>) : HttpTransport {
-    class Reply(val status: Int = 200, val headers: Map<String, String> = emptyMap(), val body: String = "{}")
+    class Reply(val status: Int = 200, val headers: Map<String, String> = emptyMap(), val body: String = "{}", val bytes: ByteArray? = null)
 
     class MissingReply(path: String) : Exception("No reply for $path")
 
@@ -14,7 +14,7 @@ class StubTransport private constructor(private val replies: MutableMap<String, 
         // Replies come in order; the last one repeats.
         if (queue.size > 1) replies[request.path] = queue.drop(1)
         val reply = queue.first()
-        return HttpReply(reply.status, ResponseHeaders(reply.headers), reply.body)
+        return HttpReply(reply.status, ResponseHeaders(reply.headers), reply.body, reply.bytes)
     }
 
     companion object {

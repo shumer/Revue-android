@@ -38,10 +38,13 @@ data class PullRequestState(
     /** Comments on lines kept for the review. They live only while the pull request is on screen. */
     val pending: List<PendingComment> = emptyList(),
     /** True while a change is on its way to GitHub. */
-    val isSending: Boolean = false,
+    override val isSending: Boolean = false,
     /** The last change GitHub refused. The screen shows it and clears it. */
     val actionError: Throwable? = null,
-) {
+) : SendingState<PullRequestState> {
+    override fun sending(isSending: Boolean) = copy(isSending = isSending)
+    override fun refused(error: Throwable?) = copy(actionError = error)
+
     private val allThreads: List<ReviewThread> get() = threads.valueOrNull.orEmpty()
 
     /**
@@ -234,21 +237,7 @@ class PullRequestStore(val ref: PullRequestRef, private val client: GitHubClient
 
     // Changes. Each is sent once, and a refusal is kept for the screen to show.
 
-    /** Returns the result, or null when another change is on its way or GitHub refused. */
-    private suspend fun <Value> send(change: suspend () -> Value): Value? {
-        if (current.value.isSending) return null
-        current.update { it.copy(isSending = true, actionError = null) }
-        return try {
-            change()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            current.update { it.copy(actionError = e) }
-            null
-        } finally {
-            current.update { it.copy(isSending = false) }
-        }
-    }
+    private suspend fun <Value> send(change: suspend () -> Value): Value? = current.send(change)
 
     fun clearActionError() = current.update { it.copy(actionError = null) }
 

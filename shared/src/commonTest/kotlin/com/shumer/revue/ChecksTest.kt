@@ -42,7 +42,7 @@ class ChecksTest {
         assertEquals(
             Check(
                 "run-1", "job 1", CheckState.SUCCESS, "GitHub Actions", "https://github.com/octo/revue/runs/1",
-                Instant.fromEpochSeconds(1_796_896_800), Instant.fromEpochSeconds(1_796_896_872),
+                Instant.fromEpochSeconds(1_796_896_800), Instant.fromEpochSeconds(1_796_896_872), Check.Run(1, isActionsJob = true),
             ),
             checks.first(),
         )

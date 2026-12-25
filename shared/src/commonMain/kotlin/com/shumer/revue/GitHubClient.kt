@@ -24,12 +24,17 @@ class HttpRequest(
     val query: List<Pair<String, String>>,
     val headers: Map<String, String>,
     val body: String?,
+    /** A file being sent, in place of `body`. */
+    val bytes: ByteArray? = null,
+    /** True when the answer is a file, to be read as bytes and not as text. */
+    val wantsBytes: Boolean = false,
 ) {
     /** The path of the URL, starting with "/". */
     val path: String get() = "/" + url.substringAfter("://").substringAfter("/", "")
 }
 
-class HttpReply(val status: Int, val headers: ResponseHeaders, val body: String)
+/** `bytes` is set for a successful answer to a request that asked for a file; `body` is then empty. */
+class HttpReply(val status: Int, val headers: ResponseHeaders, val body: String, val bytes: ByteArray? = null)
 
 /** Sends a prepared request and returns the raw answer. */
 fun interface HttpTransport {
@@ -155,6 +160,31 @@ class GitHubClient(
         perform(path, emptyList(), accept = "application/vnd.github+json", method = method, body = body?.toString())
     }
 
+    /** An answer that is text and not JSON, such as the log of a job. */
+    suspend fun getText(path: String): String = perform(path, emptyList(), accept = "application/vnd.github+json").body
+
+    /** An answer that is a file. Never cached: a file can be large. */
+    suspend fun getBytes(path: String, accept: String): ByteArray =
+        perform(path, emptyList(), accept, wantsBytes = true).bytes ?: throw GitHubError.InvalidResponse
+
+    /**
+     * Sends a file to an address GitHub gave. The token goes with it, so the address is checked first: it has
+     * to be the upload host of this very GitHub, over https. Anything else is refused before a byte is sent.
+     */
+    suspend fun <Value> upload(
+        url: String,
+        query: List<Pair<String, String>>,
+        bytes: ByteArray,
+        contentType: String,
+        serializer: KSerializer<Value>,
+    ): Value {
+        val apiHost = baseUrl.substringAfter("://").substringBefore("/")
+        val uploadHost = if (apiHost == "api.github.com") "uploads.github.com" else apiHost
+        if (!url.startsWith("https://$uploadHost/")) throw GitHubError.InvalidResponse
+        val reply = perform(url.removePrefix("https://$uploadHost/"), query, "application/vnd.github+json", "POST", bytes = bytes, contentType = contentType, base = "https://$uploadHost")
+        return json.decodeFromString(serializer, reply.body)
+    }
+
     /** One page of a search endpoint, most recently updated first. */
     suspend fun <Item> search(
         kind: String,
@@ -193,13 +223,16 @@ class GitHubClient(
         method: String = "GET",
         body: String? = null,
         base: String = baseUrl,
+        bytes: ByteArray? = null,
+        contentType: String = "application/json",
+        wantsBytes: Boolean = false,
     ): HttpReply {
         val url = "$base/$path"
         val cacheKey = ResponseCache.Key(url, query, accept)
         // Only reads are conditional; a change must always reach GitHub.
-        val cached = if (method == "GET") cache.entry(cacheKey) else null
+        val cached = if (method == "GET" && !wantsBytes) cache.entry(cacheKey) else null
         val headers = buildMap {
-            if (body != null) put("Content-Type", "application/json")
+            if (body != null || bytes != null) put("Content-Type", contentType)
             if (token != null) put("Authorization", "Bearer $token")
             put("Accept", accept)
             put("X-GitHub-Api-Version", "2022-11-28")
@@ -207,12 +240,12 @@ class GitHubClient(
             if (cached != null) put("If-None-Match", cached.etag)
         }
 
-        val reply = transport.send(HttpRequest(method, url, query, headers, body))
+        val reply = transport.send(HttpRequest(method, url, query, headers, body, bytes, wantsBytes))
         // A 304 does not count against the rate limit, so the stored body is reused.
         if (reply.status == 304 && cached != null) return HttpReply(200, cached.headers, cached.body)
         if (reply.status !in 200..299) throw error(reply.status, reply.headers, reply.body)
         val etag = reply.headers["ETag"]
-        if (method == "GET" && etag != null) cache.store(ResponseCache.Entry(etag, reply.body, reply.headers), cacheKey)
+        if (method == "GET" && !wantsBytes && etag != null) cache.store(ResponseCache.Entry(etag, reply.body, reply.headers), cacheKey)
         return reply
     }
 
