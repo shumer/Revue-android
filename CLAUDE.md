@@ -38,6 +38,7 @@ GitHub client built for one person who reviews pull requests in it every day.
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 ./gradlew :shared:jvmTest                 # the logic tests, on a bare JDK
 ./gradlew :androidApp:assembleDebug       # androidApp/build/outputs/apk/debug/androidApp-debug.apk
+./gradlew :desktopApp:jvmTest :desktopApp:run   # the Windows app; run needs an x64 JDK
 ```
 
 `local.properties` holds `sdk.dir=/opt/homebrew/share/android-commandlinetools` and is not committed.
@@ -50,6 +51,7 @@ shared/       the GitHub client, models, stores and pure logic. No Android impor
   src/commonMain   all of the code
   src/commonTest   its tests, against StubTransport, run by the jvm target
 androidApp/   the Android app: Compose screens, the token vault on the Android Keystore, nothing else
+desktopApp/   the Windows app: a window, the token vault on the data protection of Windows
 docs/         features.md (what the app does), architecture.md (how it is built)
 VERSION       the version name; the version code is the commit count
 ```

@@ -11,6 +11,7 @@ How Revue for Android is built. Updated in the same commit as the code it descri
   it is common code: there is no `expect`/`actual` and nothing written for one platform. It formats and
   lays out; anything that can be wrong lives in `shared`. CI compiles it for the JVM
   (`./gradlew :ui:compileKotlinJvm`), which is what the desktop app builds on.
+- `desktopApp`: the app for Windows, see "The desktop app for Windows" below.
 - `androidApp`: what is Android and nothing else. `MainActivity`, `AndroidPlatform.kt` (the implementations
   of the interfaces below and the one `AppState` of the process), `KeystoreTokenVault.kt` (with
   `PrivateFile`), `Notifications.kt` (with the background job) and `Updater.kt` (the package installer).
@@ -344,3 +345,23 @@ coordinates of `scripts/make-icon.swift` in `shumer/Revue`: the plate the Mac dr
 72dp an adaptive icon keeps after its mask, so the motif stays inside the 66dp safe zone under a round and
 a square mask alike. `ic_launcher_monochrome` is the same drawing in one colour for a themed icon, and
 `ic_stat_review` is it again for the status bar. When the Mac drawing changes, these follow by hand.
+
+## The desktop app for Windows
+
+`desktopApp` is the app for Windows on Compose Multiplatform Desktop, on the `jvm` target of `shared`. It is
+started with `./gradlew :desktopApp:run`.
+
+- **State of it.** A window with two temporary screens, adding an account and the two queues, on the stores of
+  `shared` (`AccountStore`, `PagedStore`). They only prove that the stores run in a desktop window. The real
+  screens come from the `ui` module, and its `AppState` replaces `DesktopState`.
+- **Tokens**: `DpapiTokenVault`. Each token is sealed by the data protection of Windows (DPAPI, through
+  `Crypt32Util` of JNA) and kept as one file per account, `tokens/<account id>.token`. The key belongs to
+  the Windows user and never reaches the app, so the file is useless for another user or on another machine.
+  A token that cannot be opened is an error that tells the person to add the account again. The account id
+  becomes a file name, so an id with anything but letters, digits and hyphens is refused.
+- **Files**: `%LOCALAPPDATA%\Revue`, with `accounts.json` as on Android: never a token.
+- **Windows on ARM.** Compose Multiplatform 1.7 has no desktop build for Windows on ARM, so the module names
+  the x64 one (`compose.desktop.windows_x64`). The tests run on any JDK. Running the window needs an x64 JDK,
+  also on an ARM machine, where Windows emulates it.
+- **Libraries**: JNA 5.17.0 (`jna-platform`, Apache 2.0) for the call into Windows, and
+  `kotlinx-coroutines-swing`, which gives coroutines the main thread of a desktop app.
