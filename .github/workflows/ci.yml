@@ -34,5 +34,6 @@ jobs:
       - name: Tests
         run: ./gradlew :shared:jvmTest
 
+      # The screens also have to compile for the desktop, which has no Android around it.
       - name: Build
-        run: ./gradlew :androidApp:assembleDebug
+        run: ./gradlew :ui:compileKotlinJvm :androidApp:assembleDebug
