@@ -2,11 +2,14 @@ name: Windows
 
 # Every push to main or to the windows branch, and every pull request, runs the tests of the Windows app and
 # builds its installer, so a commit that breaks the desktop side is seen at once. The installer is kept as a
-# workflow artifact. Nothing is published from here.
+# workflow artifact. When a release is published, the installer built from its tag is attached to it: the
+# release is made on a Mac, which cannot build one.
 on:
   push:
     branches: [main, windows]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -38,7 +41,7 @@ jobs:
       - name: Installer
         run: ./gradlew :desktopApp:packageMsi
 
-      # The name a release will carry it under, next to the APK of Android.
+      # The name the app looks for in a release, next to the APK of Android.
       - name: Name the installer
         shell: bash
         run: mv desktopApp/build/compose/binaries/main/msi/Revue-*.msi "Revue-$(cat VERSION)-windows.msi"
@@ -47,3 +50,24 @@ jobs:
         with:
           name: Revue-windows-msi
           path: Revue-*-windows.msi
+
+  # Only this job may write, and only to attach the installer to the release that started the run.
+  attach:
+    if: github.event_name == 'release'
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Revue-windows-msi
+
+      # A tag that does not match VERSION would attach an installer the app never takes for its update.
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          test -f "Revue-${TAG#v}-windows.msi"
+          gh release upload "$TAG" "Revue-${TAG#v}-windows.msi" --repo "$GITHUB_REPOSITORY"

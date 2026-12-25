@@ -35,8 +35,9 @@ class WindowsPlatformTest {
     }
 
     @Test
-    fun noReleaseIsAnUpdateUntilThereIsAnInstaller() {
-        for (name in listOf("Revue-1.2.4.apk", "Revue-1.2.4-windows.msi", "")) assertFalse(platform.installer.isBuild(name))
+    fun onlyTheInstallerForWindowsIsItsBuild() {
+        assertTrue(platform.installer.isBuild("Revue-1.2.4-windows.msi"))
+        for (name in listOf("Revue-1.2.4.apk", "Revue-1.2.4.msi", "Other-1.2.4-windows.msi", "Revue-1.2.4-windows.msi.sha256", "")) assertFalse(platform.installer.isBuild(name))
     }
 
     @Test

@@ -366,8 +366,13 @@ started with `./gradlew :desktopApp:run`.
 - **Density.** Everything is drawn at 0.88 of the size of a phone (`DESKTOP_SCALE`, through `LocalDensity`):
   the sizes of `ui` are for a finger, and a mouse is finer.
 - **`WindowsPlatform`** is the `Platform` of Windows. The version comes in as the system property
-  `revue.version`, which the build sets from `VERSION`. Updates are not installed yet: `isBuild` says
-  no to every file, so no release counts as an update.
+  `revue.version`, which the build sets from `VERSION`.
+- **Updates** (`WindowsUpdater`). The build of a release for Windows is `Revue-<VERSION>-windows.msi`.
+  The download is written to `updates` in the folder of the app, in place of earlier ones, and
+  `msiexec /i` is started on it: the installer of Windows shows its own window, where the person may
+  still say no, and asks for the running app to be closed. Before that the download has to be of the
+  size the release states and begin as an installer package does. The installer is not signed, so
+  nothing tells who built it beyond its coming over HTTPS from the repository of the app.
 - **Notifications** (`WindowsNotifier`). Windows shows a notification through an icon next to the clock,
   so the app keeps one there while it runs (`Tray` of Compose, no library). The window gives the notifier
   what it cannot have at its creation: the way to show a notification, the look at the queues and
@@ -395,7 +400,9 @@ started with `./gradlew :desktopApp:run`.
   the desktop. `upgradeUuid` never changes: it is how Windows knows that a newer installer replaces an
   older one. The installer is not signed, so Windows warns before it runs. The workflow
   `.github/workflows/windows.yml` runs the tests of the module and builds the installer on
-  `windows-latest`, and keeps it as the artifact `Revue-<VERSION>-windows.msi`. It publishes nothing.
+  `windows-latest`, and keeps it as the artifact `Revue-<VERSION>-windows.msi`. When a release is
+  published, its job `attach` adds the installer built from the tag to that release, since the Mac that
+  makes the release cannot build one. Only that job may write, and it makes no release itself.
 - **The icon.** The one of the Mac app. `desktopApp/icon.ico` (the installer, the shortcut, the installed
   app) and `src/jvmMain/resources/icon.png` (the window, the taskbar) are made from
   `Resources/AppIcon/Revue.iconset/icon_512x512@2x.png` of `shumer/Revue`: the transparent margin the Mac

@@ -4,11 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import com.shumer.revue.AvailableUpdate
 import com.shumer.revue.Platform
 import com.shumer.revue.ReviewRequestNotifier
 import com.shumer.revue.TextFile
-import com.shumer.revue.UpdateInstaller
 import com.shumer.revue.ui.FileSink
 import com.shumer.revue.ui.PickedFile
 import com.shumer.revue.ui.PlatformUi
@@ -24,13 +22,8 @@ import kotlinx.coroutines.withContext
 class WindowsPlatform(private val directory: File, override val version: String) : Platform {
     override val vault = DpapiTokenVault(File(directory, "tokens"))
 
-    /** There is no installer for Windows yet, so no release counts as an update here. */
-    override val installer = object : UpdateInstaller {
-        override fun isBuild(assetName: String) = false
-
-        override suspend fun install(update: AvailableUpdate, bytes: ByteArray): Unit =
-            throw UnsupportedOperationException("Revue for Windows cannot install an update yet.")
-    }
+    /** A release brings an installer for Windows, downloaded next to the other files of the app. */
+    override val installer = WindowsUpdater(File(directory, "updates"))
 
     /** Review requests are announced through the icon next to the clock, once the window has put it there. */
     override val notifier = WindowsNotifier(MainScope())
