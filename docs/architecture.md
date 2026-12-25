@@ -378,8 +378,10 @@ started with `./gradlew :desktopApp:run`.
   what it cannot have at its creation: the way to show a notification, the look at the queues and
   whether the window has the focus. Without the icon notifications count as not allowed. The screens
   look at the queues only while the person is in the window, so `schedule` starts a look of its own
-  every 5 minutes that runs only while the window is behind others or minimized. It stops when the app
-  is closed. A click brings the window back and opens the pull request of the notification next to the
+  every 5 minutes that runs only while the window is behind others, minimized or hidden. The cross of the
+  window hides it and leaves the app next to the clock: a double click on the icon or "Open Revue" in its
+  menu brings the window back, "Quit" there ends the app. Nothing stops a second copy from being started.
+  A click on a notification brings the window back and opens its pull request next to the
   review queue (`Navigation.open`). Windows does not say which of several notifications was clicked, so
   after several the click leads to the review queue. Windows asks nothing before a notification and
   does not tell the app when the person switched them off in its settings.
