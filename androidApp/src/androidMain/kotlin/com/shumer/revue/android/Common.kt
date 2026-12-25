@@ -77,7 +77,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.text.font.Font
+import com.shumer.revue.ui.resources.Res
+import com.shumer.revue.ui.resources.ibm_plex_mono_regular
+import com.shumer.revue.ui.resources.jetbrains_mono_regular
+import org.jetbrains.compose.resources.Font
 import androidx.compose.ui.text.font.FontWeight
 import com.shumer.revue.CodeFont
 import androidx.compose.ui.text.style.TextAlign
@@ -165,12 +168,12 @@ val LocalCodeFont = compositionLocalOf<FontFamily> { FontFamily.Monospace }
 val LocalBothLineNumbers = compositionLocalOf { false }
 
 /** The system's monospaced font, or one of the two that travel inside the app. */
-val CodeFont.family: FontFamily
-    get() = when (this) {
-        CodeFont.SYSTEM -> FontFamily.Monospace
-        CodeFont.JETBRAINS_MONO -> FontFamily(Font(R.font.jetbrains_mono_regular))
-        CodeFont.IBM_PLEX_MONO -> FontFamily(Font(R.font.ibm_plex_mono_regular))
-    }
+@Composable
+fun codeFontFamily(font: CodeFont): FontFamily = when (font) {
+    CodeFont.SYSTEM -> FontFamily.Monospace
+    CodeFont.JETBRAINS_MONO -> FontFamily(Font(Res.font.jetbrains_mono_regular))
+    CodeFont.IBM_PLEX_MONO -> FontFamily(Font(Res.font.ibm_plex_mono_regular))
+}
 
 /** In a review "!=" has to look like the two characters it is, so a font does not join them into one sign. */
 const val NO_LIGATURES = "liga 0, calt 0"

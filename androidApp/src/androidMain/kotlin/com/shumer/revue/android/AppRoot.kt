@@ -48,7 +48,7 @@ fun RevueApp(app: AppState, ui: PlatformUi, target: OpenTarget?, onTargetOpened:
         CompositionLocalProvider(
             LocalPlatformUi provides ui,
             LocalCodeFontSize provides settings.codeFontSize,
-            LocalCodeFont provides remember(settings.codeFont) { settings.codeFont.family },
+            LocalCodeFont provides codeFontFamily(settings.codeFont),
             LocalBothLineNumbers provides settings.showsBothLineNumbers,
         ) {
             AppRoot(app, target, onTargetOpened)

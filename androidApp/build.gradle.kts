@@ -44,9 +44,10 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(compose.components.resources)
             implementation(libs.compose.material.icons.core)
             implementation(libs.androidx.activity.compose)
-            implementation(libs.androidx.lifecycle.runtime.compose)
+            implementation(libs.lifecycle.runtime.compose)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.coil.compose)
             implementation(libs.coil.network.okhttp)
@@ -54,6 +55,14 @@ kotlin {
             implementation(libs.markdown.renderer.coil3)
         }
     }
+}
+
+// The fonts of code are Compose resources, so the desktop app gets them with the screens. The name of the
+// generated class is fixed, so it stays the same wherever the resources live.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.shumer.revue.ui.resources"
+    generateResClass = always
 }
 
 android {
