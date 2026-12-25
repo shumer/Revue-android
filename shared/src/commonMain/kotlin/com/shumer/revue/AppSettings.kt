@@ -23,7 +23,15 @@ data class AppSettings(
     val codeFont: CodeFont = CodeFont.SYSTEM,
     /** The line number of the old file next to the one of the new file. Off: a phone is narrow, and a comment names one. */
     val showsBothLineNumbers: Boolean = false,
+    /** The size of a job's log. Null until it is chosen: until then the log follows the size of code, set smaller. */
+    val logFontSize: Int? = null,
 ) {
+    /** The size a log is drawn at. */
+    val effectiveLogFontSize: Int get() = logFontSize ?: defaultLogFontSize(codeFontSize)
+
+    /** With every size inside what the sliders offer, whatever a file or a caller put there. */
+    fun normalized(): AppSettings = copy(codeFontSize = clamped(codeFontSize), logFontSize = logFontSize?.coerceIn(LOG_FONT_SIZES))
+
     companion object {
         const val DEFAULT_CODE_FONT_SIZE = 12
         val CODE_FONT_SIZES = 9..24
@@ -31,7 +39,10 @@ data class AppSettings(
         fun clamped(size: Int): Int = size.coerceIn(CODE_FONT_SIZES)
 
         /** A log is skimmed, not read: it is set smaller than code so that more of a line fits, down to the smallest size. */
-        fun logFontSize(codeFontSize: Int): Int = ((codeFontSize * 4 + 2) / 5).coerceAtLeast(CODE_FONT_SIZES.first)
+        fun defaultLogFontSize(codeFontSize: Int): Int = ((codeFontSize * 4 + 2) / 5).coerceAtLeast(CODE_FONT_SIZES.first)
+
+        /** Goes lower than code does: at 7 a narrow phone with large system text still fits a whole entry of a log in a line. */
+        val LOG_FONT_SIZES = 7..24
     }
 }
 
@@ -43,7 +54,7 @@ class SettingsStore(private val file: TextFile) {
 
     private val current = MutableStateFlow(
         try {
-            file.read()?.let { GitHubClient.json.decodeFromString(AppSettings.serializer(), it) }?.let { it.copy(codeFontSize = AppSettings.clamped(it.codeFontSize)) } ?: AppSettings()
+            file.read()?.let { GitHubClient.json.decodeFromString(AppSettings.serializer(), it) }?.normalized() ?: AppSettings()
         } catch (e: Exception) {
             error = e
             AppSettings()
@@ -52,7 +63,7 @@ class SettingsStore(private val file: TextFile) {
     val settings: StateFlow<AppSettings> = current.asStateFlow()
 
     fun update(change: (AppSettings) -> AppSettings) {
-        val next = change(current.value).let { it.copy(codeFontSize = AppSettings.clamped(it.codeFontSize)) }
+        val next = change(current.value).normalized()
         current.value = next
         error = try {
             file.write(GitHubClient.json.encodeToString(AppSettings.serializer(), next))

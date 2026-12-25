@@ -119,10 +119,10 @@ Opened by a tap on a check of a pull request or of a release (a commit status is
 browser). How it ended, the app that ran it, how long it took and when it started, then what it reported: annotations with
 their file and line, and its summary. For a GitHub Actions job also:
 
-- the lines the job marked as errors, on top;
+- the lines the job marked as errors, on top; a tap on one goes to its line in the log and unfolds its group;
 - its steps, each with its result and time;
 - its log, made to be read on a phone: without the timestamps and the codes that colour a terminal, in the
-  font of code set a fifth smaller (10 for a code size of 12, about 64 characters a line), a long line
+  font of code at a size of its own (see Settings), a long line
   wrapped with its rest two characters in. The groups of the runner ("Set up job", "Run actions/checkout")
   are folded under their title and a tap unfolds one; the group a failure is in starts unfolded. Lines the
   runner marked are shown without the marker: an error and a warning tinted, a notice in the accent colour,
@@ -227,8 +227,10 @@ Opened from the account sheet.
 
 - **Theme**: System, Light or Dark.
 - **Code font**: the monospaced font of the phone, JetBrains Mono or IBM Plex Mono, and its size, 9 to 24.
-  Files, diffs, blame, logs, code inside comments and the names of files and branches are shown in it.
+  Files, diffs, blame, code inside comments and the names of files and branches are shown in it.
   Characters are never joined into ligatures: "!=" stays two characters.
+- **Log font size**, 7 to 24, for the log of a job. Until it is chosen the log is a fifth smaller than code
+  (10 for a code size of 12, about 60 characters a line on a phone); at 7 a line holds close to 90.
 - **Show both line numbers in a diff**, off by default: the line of the old file next to the line of the new
   one. It takes the width of about six characters of code; long lines wrap as before.
 - **Review requests**: a notification when a pull request starts waiting for your review. Every account is

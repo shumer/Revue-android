@@ -121,6 +121,8 @@ class ReviewRequestsTest {
         assertEquals(AppSettings(codeFontSize = 24), SettingsStore(MemoryFile("""{"codeFontSize": 99}""")).settings.value)
         // A file of an older version has neither of the newer choices and still reads.
         assertEquals(CodeFont.SYSTEM to false, SettingsStore(MemoryFile("""{"appearance": "DARK"}""")).settings.value.let { it.codeFont to it.showsBothLineNumbers })
+        // The size of the log is kept once chosen, and a file cannot carry one outside the slider.
+        assertEquals(7, SettingsStore(MemoryFile("""{"logFontSize": 1}""")).settings.value.logFontSize)
         val chosen = MemoryFile()
         SettingsStore(chosen).update { it.copy(codeFont = CodeFont.IBM_PLEX_MONO, showsBothLineNumbers = true) }
         assertEquals(CodeFont.IBM_PLEX_MONO to true, SettingsStore(chosen).settings.value.let { it.codeFont to it.showsBothLineNumbers })

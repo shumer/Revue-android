@@ -75,8 +75,22 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                 )
                 Text("${settings.codeFontSize}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
             }
-            Text("Files, diffs, blame, logs and code in comments are shown in this font, at this size.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Files, diffs, blame and code in comments are shown in this font, at this size.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             CodeText(AnnotatedString("val page = api.releases(page + 1)"), indentation = 0)
+
+            Text("Log font size", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = settings.effectiveLogFontSize.toFloat(),
+                    onValueChange = { size -> app.settings.update { it.copy(logFontSize = size.toInt()) } },
+                    valueRange = AppSettings.LOG_FONT_SIZES.first.toFloat()..AppSettings.LOG_FONT_SIZES.last.toFloat(),
+                    steps = AppSettings.LOG_FONT_SIZES.last - AppSettings.LOG_FONT_SIZES.first - 1,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("${settings.effectiveLogFontSize}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+            }
+            Text("The log of a job, in the same font. A smaller size fits more of a line.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CodeText(AnnotatedString("> Task :shared:jvmTest 137 tests completed, 1 failed"), indentation = 0, style = logStyle())
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                 Column(Modifier.weight(1f)) {

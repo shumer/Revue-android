@@ -158,6 +158,9 @@ fun coloured(text: String, spans: List<CodeSpan>, palette: Map<CodeToken, Color>
     for (span in spans) palette[span.token]?.let { addStyle(SpanStyle(color = it), span.start, minOf(span.end, text.length)) }
 }
 
+/** The size of a job's log, chosen in the settings; smaller than code until then. */
+val LocalLogFontSize = compositionLocalOf { AppSettings.defaultLogFontSize(AppSettings.DEFAULT_CODE_FONT_SIZE) }
+
 /** The size of code, chosen in the settings. */
 val LocalCodeFontSize = compositionLocalOf { AppSettings.DEFAULT_CODE_FONT_SIZE }
 
@@ -180,7 +183,7 @@ const val NO_LIGATURES = "liga 0, calt 0"
 
 /** The style of a log: the font of code, set smaller, because a log is skimmed and its lines are long. */
 @Composable
-fun logStyle(): TextStyle = codeStyle(AppSettings.logFontSize(LocalCodeFontSize.current))
+fun logStyle(): TextStyle = codeStyle(LocalLogFontSize.current)
 
 /** The style of files, diffs and blame. */
 @Composable

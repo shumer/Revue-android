@@ -171,7 +171,19 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
         }
         if (state.errors.isNotEmpty()) {
             item(key = "errors") { Heading("Errors") }
-            items(state.errors) { ErrorNotice(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            items(state.errors) { error ->
+                // A tap goes to the line in the log, where what led to the error stands above it.
+                val line = JobLog.lineOf(error, lines)
+                ErrorNotice(
+                    error,
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).then(
+                        if (line == null) Modifier else Modifier.clickable {
+                            lines[line].group?.let { open = open + it }
+                            wanted = line
+                        },
+                    ),
+                )
+            }
         }
         when (val annotations = state.annotations) {
             is Loadable.Failed -> item { Note("The annotations could not be loaded. ${ErrorText.describe(annotations.error)}") }

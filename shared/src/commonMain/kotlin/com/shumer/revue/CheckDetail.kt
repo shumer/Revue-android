@@ -233,6 +233,9 @@ object JobLog {
     /** Where a failed job is opened: its first error. Null when the log marks none. */
     fun firstError(lines: List<Line>): Int? = lines.indexOfFirst { it.mark == Mark.ERROR }.takeIf { it >= 0 }
 
+    /** The line of the log one of `errors` stands on, to go to it. Null when the log no longer holds it. */
+    fun lineOf(error: String, lines: List<Line>): Int? = lines.indexOfFirst { it.mark == Mark.ERROR && it.text.trim() == error }.takeIf { it >= 0 }
+
     private const val GROUP = "##[group]"
     private const val END_GROUP = "##[endgroup]"
     private const val ERROR = "##[error]"

@@ -190,7 +190,8 @@ and are used from the main thread only.
 - `CheckStore` is one check: the run, its annotations, and for an Actions job the steps and the log, each
   loading and failing on its own. `JobLog.clean` strips the timestamps and the terminal codes and `errors` finds the error lines.
   `JobLog.parse` turns the cleaned log into lines with a mark (error, warning, notice, command, debug, the
-  heading of a group) and the group each is folded with; `visible` and `openAtStart` say what is on screen.
+  heading of a group) and the group each is folded with; `visible` and `openAtStart` say what is on screen,
+  `firstError` and `lineOf` where to go. `LocalLogFontSize` carries the size of the log to `logStyle()`.
   It is pure and has no Compose in it, so the Mac app can port it as it is.
 - `ReleaseStore` is one release with the jobs it started; `ReleaseFormStore` sends the form. The list is a
   `PagedStore` over `releasePage`, which marks the latest release and the builds.

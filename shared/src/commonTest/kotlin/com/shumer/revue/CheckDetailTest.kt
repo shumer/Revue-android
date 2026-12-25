@@ -77,6 +77,11 @@ class CheckDetailTest {
             ),
             lines,
         )
+        // Every error of the list on top is found in the log by its text; one the log does not hold is not.
+        assertEquals(listOf("Process completed with exit code 1."), JobLog.errors("##[group]Run\n  ##[error]Process completed with exit code 1.\n##[endgroup]"))
+        assertEquals(10, JobLog.lineOf("Process completed with exit code 1.", lines))
+        assertNull(JobLog.lineOf("Another failure", lines))
+        assertNull(JobLog.lineOf("Node 20 is deprecated", lines))
         // Only the group with the failure starts unfolded, and a failed job opens on its first error.
         assertEquals(setOf(9), JobLog.openAtStart(lines))
         assertEquals(10, JobLog.firstError(lines))
@@ -112,9 +117,16 @@ class CheckDetailTest {
     @Test
     fun terminalColoursAreRemovedAndTheLogIsSetSmallerThanCode() {
         assertEquals("FAILED tests/test_api.py", JobLog.clean("2026-12-10T11:22:33.1234567Z \u001B[31mFAILED\u001B[0m tests/test_api.py\u001B[K").text)
-        assertEquals(10, AppSettings.logFontSize(12))
-        assertEquals(9, AppSettings.logFontSize(9))
-        assertEquals(19, AppSettings.logFontSize(24))
+        assertEquals(10, AppSettings.defaultLogFontSize(12))
+        assertEquals(9, AppSettings.defaultLogFontSize(9))
+        assertEquals(19, AppSettings.defaultLogFontSize(24))
+        // Until the log has a size of its own it follows the size of code; once chosen it stays.
+        assertEquals(10, AppSettings().effectiveLogFontSize)
+        assertEquals(16, AppSettings(codeFontSize = 20).effectiveLogFontSize)
+        assertEquals(7, AppSettings(codeFontSize = 20, logFontSize = 7).effectiveLogFontSize)
+        assertEquals(7, AppSettings(logFontSize = 2).normalized().logFontSize)
+        assertEquals(24, AppSettings(logFontSize = 90).normalized().logFontSize)
+        assertNull(AppSettings().normalized().logFontSize)
     }
 
     @Test
