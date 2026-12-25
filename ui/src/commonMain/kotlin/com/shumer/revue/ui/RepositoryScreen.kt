@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.shumer.revue.RowKeys
 import com.shumer.revue.Account
 import com.shumer.revue.BlameLayout
 import com.shumer.revue.BlameLine
@@ -193,7 +194,7 @@ private fun CodeTab(app: AppState, browser: RepositoryBrowser, state: BrowserSta
             val children = FileTree.children(folder, nodes) ?: nodes
             val found = remember(filter, nodes) { FileTree.files(filter, nodes) }
             LazyColumn(Modifier.fillMaxSize()) {
-                item(key = "filter") {
+                item(key = RowKeys.FILTER) {
                     OutlinedTextField(
                         value = filter,
                         onValueChange = { filter = it },
@@ -208,10 +209,10 @@ private fun CodeTab(app: AppState, browser: RepositoryBrowser, state: BrowserSta
                 }
                 if (filter.isNotBlank()) {
                     if (found.isEmpty()) item { MessageState("No files", "No path has every word of \"${filter.trim()}\".", Modifier.fillMaxWidth()) }
-                    items(found, key = { it.path }) { node -> NodeRow(node, showFolder = true) { act { open(node.path) } } }
+                    items(found, key = { RowKeys.path(it.path) }) { node -> NodeRow(node, showFolder = true) { act { open(node.path) } } }
                 } else {
                     if (folder.isNotEmpty()) {
-                        item(key = "up") {
+                        item(key = RowKeys.UP) {
                             ListItem(
                                 headlineContent = { Text("..") },
                                 supportingContent = { Text(folder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -221,20 +222,20 @@ private fun CodeTab(app: AppState, browser: RepositoryBrowser, state: BrowserSta
                         }
                     }
                     if (children.isEmpty()) item { MessageState("Nothing here", "This folder is empty on this branch.", Modifier.fillMaxWidth()) }
-                    items(children, key = { it.path }) { node ->
+                    items(children, key = { RowKeys.path(it.path) }) { node ->
                         NodeRow(node, showFolder = false) { if (node.kind == FileNode.Kind.DIRECTORY) onFolder(node.path) else if (node.kind == FileNode.Kind.FILE) act { open(node.path) } }
                     }
                     // The README of the branch under its files, as GitHub shows it. On a phone opening it in place of the list would hide the list.
                     if (folder.isEmpty()) {
                         when (val readme = state.readme) {
-                            is Loadable.Loaded -> item(key = "readme") {
+                            is Loadable.Loaded -> item(key = RowKeys.README) {
                                 Column(Modifier.padding(16.dp)) {
                                     HorizontalDivider(Modifier.padding(bottom = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
                                     val name = FileTree.readme(nodes)?.name.orEmpty()
                                     if (FileContent.isMarkdown(name)) MarkdownText(readme.value) else Text(readme.value, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
-                            is Loadable.Failed -> item(key = "readme") {
+                            is Loadable.Failed -> item(key = RowKeys.README) {
                                 Text("The README could not be loaded. ${ErrorText.describe(readme.error)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                             }
                             else -> Unit

@@ -102,3 +102,21 @@ object TextSearch {
         return if (forward) matches.firstOrNull { it > current } ?: matches.first() else matches.lastOrNull { it < current } ?: matches.last()
     }
 }
+
+/**
+ * The keys of the rows of a list that holds both fixed rows (a filter, a heading) and rows named by data
+ * (a file by its path). A list refuses two rows with one key, and a path can be any word, "readme"
+ * included, so a path never stands as a key by itself.
+ */
+object RowKeys {
+    const val FILTER = "filter"
+    const val UP = "up"
+    const val README = "readme"
+    const val HEADER = "header"
+
+    /** Every fixed key, none of which has a colon in it. */
+    val FIXED = listOf(FILTER, UP, README, HEADER)
+
+    /** The key of the row of a file or a folder. */
+    fun path(path: String): String = "path:$path"
+}

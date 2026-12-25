@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.shumer.revue.RowKeys
 import com.shumer.revue.Account
 import com.shumer.revue.CommitDetail
 import com.shumer.revue.CommitRef
@@ -87,11 +88,11 @@ fun CommitScreen(app: AppState, account: Account, ref: CommitRef, onBack: () -> 
                 modifier = body,
             )
             else -> LazyColumn(state = listState, modifier = body) {
-                item(key = "header") { CommitHeader(commit) }
+                item(key = RowKeys.HEADER) { CommitHeader(commit) }
                 if (state.files.isEmpty()) {
                     item { Text("This commit changes no files.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                 }
-                items(state.files, key = { it.path }) { file ->
+                items(state.files, key = { RowKeys.path(it.path) }) { file ->
                     FileRow(file, onClick = { openPath = file.path })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }

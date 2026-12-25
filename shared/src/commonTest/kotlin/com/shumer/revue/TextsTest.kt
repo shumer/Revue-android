@@ -77,4 +77,16 @@ class TextsTest {
         )
         assertTrue(all.all { ErrorText.describe(it).length > 20 })
     }
+
+    @Test
+    fun aRowNamedByAPathNeverHasTheKeyOfAFixedRow() {
+        // A repository may hold a file or a folder called exactly as a fixed row is keyed.
+        val paths = RowKeys.FIXED + listOf("", "README", "src/readme", "path:readme", "a:b", "docs/header")
+        val keys = paths.map(RowKeys::path)
+        for (key in keys) assertTrue(key !in RowKeys.FIXED, key)
+        // Different paths keep different keys, and the fixed keys differ from one another.
+        assertEquals(paths.distinct().size, keys.distinct().size)
+        assertEquals(RowKeys.FIXED.size, RowKeys.FIXED.distinct().size)
+        assertTrue(RowKeys.FIXED.none { ':' in it })
+    }
 }
