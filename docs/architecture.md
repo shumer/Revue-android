@@ -335,3 +335,12 @@ Two libraries beyond the platform ones, both Apache 2.0 and both pinned to the l
 Multiplatform 1.7 and Kotlin 2.1: Coil 3.1.0 (`coil-compose`, `coil-network-okhttp`) loads avatars, and
 `com.mikepenz:multiplatform-markdown-renderer-m3` 0.31.0 draws Markdown. Both are multiplatform, so the desktop
 app can use them too. Moving either forward means moving Compose and Kotlin with it.
+
+## The icon
+
+The app icon is the one of the Mac and the iPhone app: three lines of a diff and a tick of approval on a
+dark blue plate. It is three vector drawables in `androidApp/src/androidMain/res/drawable`, with the
+coordinates of `scripts/make-icon.swift` in `shumer/Revue`: the plate the Mac draws at 824 of 1024 is the
+72dp an adaptive icon keeps after its mask, so the motif stays inside the 66dp safe zone under a round and
+a square mask alike. `ic_launcher_monochrome` is the same drawing in one colour for a themed icon, and
+`ic_stat_review` is it again for the status bar. When the Mac drawing changes, these follow by hand.

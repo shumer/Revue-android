@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Revue icon in one colour, for a themed icon: the system tints it. The badge is a ring, since a filled one would hide the tick. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- The lines stop short of the badge: in one colour they would run into it. -->
+    <group>
+        <clip-path android:pathData="M0,0 H108 V108 H0 Z M56.04,68.16 A13.51,13.51 0 1 0 83.06,68.16 A13.51,13.51 0 1 0 56.04,68.16 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M34.08,34.25 H73.92 A4.54,4.54 0 0 1 73.92,43.34 H34.08 A4.54,4.54 0 0 1 34.08,34.25 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M34.08,49.46 H59.24 A4.54,4.54 0 0 1 59.24,58.54 H34.08 A4.54,4.54 0 0 1 34.08,49.46 Z" />
+        <path android:fillColor="#66FFFFFF" android:pathData="M34.08,64.66 H46.83 A4.54,4.54 0 0 1 46.83,73.75 H34.08 A4.54,4.54 0 0 1 34.08,64.66 Z" />
+    </group>
+    <path android:pathData="M59.14,68.16 A10.41,10.41 0 1 1 79.96,68.16 A10.41,10.41 0 1 1 59.14,68.16 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" />
+    <path android:pathData="M64.14,68.68 L68.33,72.87 L75.32,63.96"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
