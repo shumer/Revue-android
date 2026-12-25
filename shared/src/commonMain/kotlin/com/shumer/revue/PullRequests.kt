@@ -163,8 +163,23 @@ enum class PullRequestQueue(val title: String, internal val searchText: String) 
 }
 
 /** One page of a queue, with the checks and the review of every row. */
-suspend fun GitHubClient.page(queue: PullRequestQueue, page: Int): Page<PullRequestSummary> {
-    val result = searchPullRequests(queue.searchText, page)
+suspend fun GitHubClient.page(queue: PullRequestQueue, page: Int): Page<PullRequestSummary> = withSignals(searchPullRequests(queue.searchText, page))
+
+/** Which pull requests of a repository are listed. */
+enum class PullRequestFilter(val title: String, internal val state: String) {
+    OPEN("Open", "open"), CLOSED("Closed", "closed"), ALL("All", "all"),
+}
+
+/** One page of the pull requests of a repository, most recently updated first, with the marks of every row. */
+suspend fun GitHubClient.pullRequests(repository: String, filter: PullRequestFilter, page: Int): Page<PullRequestSummary> {
+    val query = listOf("state" to filter.state, "sort" to "updated", "direction" to "desc")
+    val result = list("repos/$repository/pulls", query, page, 30, PullRequest.serializer())
+    val rows = result.items.map { PullRequestSummary(PullRequestRef(repository, it.number), it.title, it.status, it.user, it.updatedAt, it.labels, it.nodeId) }
+    return withSignals(Page(rows, result.hasNext, result.pageCount))
+}
+
+/** Adds the checks and the review of every row, in one more request. */
+private suspend fun GitHubClient.withSignals(result: Page<PullRequestSummary>): Page<PullRequestSummary> {
     val signals = try {
         signals(result.items.mapNotNull { it.nodeId })
     } catch (e: CancellationException) {

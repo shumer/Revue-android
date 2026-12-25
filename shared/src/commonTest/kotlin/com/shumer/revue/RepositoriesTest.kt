@@ -48,7 +48,7 @@ class RepositoriesTest {
     fun aRepositoryThatDoesNotDecodeIsAnErrorAndAForkNamesItsParent() = runTest {
         val transport = StubTransport.sequences(
             "/repos/octo/revue" to listOf(
-                Reply(body = repositoryJson(1, "revue", extra = """, "fork": true, "parent": {"full_name": "up/revue", "default_branch": "main"}""")),
+                Reply(body = repositoryJson(1, "revue", extra = """, "fork": true, "parent": ${repositoryJson(9, "revue", "up")}""")),
                 Reply(body = """{"id": 1}"""),
                 Reply(status = 404, body = """{"message": "Not Found"}"""),
             ),

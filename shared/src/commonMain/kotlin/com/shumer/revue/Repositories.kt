@@ -27,14 +27,8 @@ data class Repository(
     val language: String? = null,
     @SerialName("html_url") val htmlUrl: String,
     /** The repository a fork was made from. Only a single repository carries it, not a row of a list. */
-    val parent: Parent? = null,
-) {
-    @Serializable
-    data class Parent(
-        @SerialName("full_name") val fullName: String,
-        @SerialName("default_branch") val defaultBranch: String = "main",
-    )
-}
+    val parent: Repository? = null,
+)
 
 @Serializable
 data class Branch(val name: String)
