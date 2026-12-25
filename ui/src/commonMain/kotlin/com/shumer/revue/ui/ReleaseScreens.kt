@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -179,7 +178,7 @@ fun ReleaseScreen(
             Column {
                 TopAppBar(
                     title = { Text(release?.tagName ?: "Release", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    navigationIcon = { BackButton(onBack) },
                     actions = {
                         IconButton(onClick = { act { load() } }) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
@@ -323,7 +322,7 @@ fun ReleaseFormScreen(app: AppState, account: Account, repository: String, editi
             Column {
                 TopAppBar(
                     title = { Text(if (editing == null) "New release" else "Edit release") },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    navigationIcon = { BackButton(onBack) },
                 )
                 if (state.isSending) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

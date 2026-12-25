@@ -148,8 +148,9 @@ fun QueuesScreen(
     }
 }
 
+/** One queue of pull requests: its rows, pulling to refresh, loading more, and what is shown when it is empty or failed. */
 @Composable
-private fun QueueList(
+fun QueueList(
     app: AppState,
     store: PagedStore<PullRequestSummary>,
     queue: PullRequestQueue,

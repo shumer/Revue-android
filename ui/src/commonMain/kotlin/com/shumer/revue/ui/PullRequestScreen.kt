@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -146,7 +145,7 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
                         }
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
-                    navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    navigationIcon = { BackButton(::back, isInside = showing != Showing.Conversation) },
                     actions = {
                         if (showing != Showing.Conversation) {
                             val pending = state.pending.size

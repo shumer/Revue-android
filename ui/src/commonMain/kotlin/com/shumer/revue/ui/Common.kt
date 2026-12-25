@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.OutlinedTextField
@@ -124,6 +125,19 @@ fun NextPage(error: Throwable?, itemCount: Int, onLoadMore: () -> Unit) {
 
 /** False for a screen that is kept under the one on top: it stays as it was, but does not take Back. */
 val LocalScreenActive = compositionLocalOf { true }
+
+/**
+ * Whether a screen draws the arrow that leaves it. A phone shows one screen at a time, so it does. A wide
+ * window that puts a screen in a column next to the list it came from provides false: there is nowhere to
+ * go back to. The bar itself stays: it carries the title and the actions of the screen.
+ */
+val LocalLeavesByArrow = compositionLocalOf { true }
+
+/** The arrow of a top bar. `isInside` is for a step inside the screen (a file of a pull request), which always has a way back. */
+@Composable
+fun BackButton(onClick: () -> Unit, isInside: Boolean = false) {
+    if (isInside || LocalLeavesByArrow.current) IconButton(onClick = onClick) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+}
 
 /** Back for a screen of the stack. Only the screen on top answers. */
 @Composable

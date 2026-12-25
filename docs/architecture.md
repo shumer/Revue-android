@@ -38,6 +38,20 @@ Outside the screen, in `shared` (`Platform.kt`), given to `AppState(platform)`:
   runs while the app is not on screen, and `cadence`, the sentence the settings show about how often the
   queues are looked at, which depends on what the system allows in the background.
 
+A screen of a phone is its content inside a bar. A wide window lays the same content out in columns, so
+the content can be taken without the phone's part, and there is one function for both:
+
+- `QueueList` is one queue and `RepositoriesList` the repositories, without the bar and the tabs of
+  `QueuesScreen`. `UpdateNotice` and the count in `app.reviewRequests.waiting` are what the bar adds.
+- `AccountList` is the accounts, without the sheet `AccountSheet` puts them in.
+- `SettingsContent` is the settings, without the bar of `SettingsScreen`.
+- The screens whose bar carries their own actions (a pull request, a check, a commit, a repository, a
+  release and the forms) keep the bar: it is their title and their reload, menu and "Review". What a phone
+  adds to it is the arrow that leaves the screen, drawn by `BackButton`. A host that shows such a screen in
+  a column provides `LocalLeavesByArrow` as false, and the arrow is drawn only for a step inside the screen
+  (a file of a pull request, a folder of a repository). `onBack` is still called when the screen ends
+  itself: a release was deleted, a form was sent, a leave was confirmed.
+
 The words on the screens name no platform: "this device", "select", "choose". What is true of one platform
 only (how often the background look runs) is a text the platform gives.
 

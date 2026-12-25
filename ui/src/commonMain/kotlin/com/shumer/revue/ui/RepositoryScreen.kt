@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -104,7 +103,7 @@ fun RepositoryScreen(
         topBar = {
             TopAppBar(
                 title = { Text(fullName.substringAfter('/'), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                navigationIcon = { BackButton(::back, isInside = tab == RepositoryTab.CODE && (state.filePath != null || folder.isNotEmpty())) },
                 actions = {
                     if (repository != null && stars != null) {
                         val starred = starState?.value?.starred.orEmpty().any { it.id == repository.id }

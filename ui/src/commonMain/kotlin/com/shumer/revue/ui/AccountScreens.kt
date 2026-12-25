@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Check
@@ -103,9 +102,7 @@ fun AddAccountScreen(app: AppState, onBack: (() -> Unit)?, onSaved: () -> Unit) 
             TopAppBar(
                 title = { Text("Add account") },
                 navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    }
+                    if (onBack != null) BackButton(onBack)
                 },
             )
         },
@@ -288,77 +285,98 @@ private fun tokenKindName(kind: TokenKind): String = when (kind) {
     TokenKind.UNKNOWN -> "Unknown kind"
 }
 
-/** The account switcher: choose an account, remove one, add another. */
+/** The account switcher of a phone: the list of accounts in a sheet that closes once something is chosen. */
 @Composable
 fun AccountSheet(app: AppState, snapshot: AccountSnapshot, onDismiss: () -> Unit, onAddAccount: () -> Unit, onSettings: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        AccountList(
+            app, snapshot,
+            onPicked = onDismiss,
+            onAddAccount = {
+                onDismiss()
+                onAddAccount()
+            },
+            onSettings = {
+                onDismiss()
+                onSettings()
+            },
+        )
+    }
+}
+
+/**
+ * The accounts: choose one, remove one, add another. It is the content of the sheet on a phone and stands
+ * by itself in a wide window. `onSettings` is null where the settings are reached another way.
+ */
+@Composable
+fun AccountList(
+    app: AppState,
+    snapshot: AccountSnapshot,
+    onPicked: () -> Unit,
+    onAddAccount: () -> Unit,
+    onSettings: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     var removing by remember { mutableStateOf<Account?>(null) }
     var removeError by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            Text("Accounts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            removeError?.let { ErrorNotice(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-            for (account in snapshot.accounts) {
-                val selected = account.id == snapshot.selectedId
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            app.accounts.select(account.id)
-                            onDismiss()
-                        }
-                        .heightIn(min = 64.dp)
-                        .padding(start = 24.dp, end = 8.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(account.login, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                        Text(
-                            listOfNotNull(
-                                tokenKindName(account.tokenKind) + " token",
-                                account.apiBaseUrl.takeIf { it != GitHubClient.DEFAULT_BASE_URL }?.removePrefix("https://"),
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+    Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Text("Accounts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        removeError?.let { ErrorNotice(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        for (account in snapshot.accounts) {
+            val selected = account.id == snapshot.selectedId
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        app.accounts.select(account.id)
+                        onPicked()
                     }
-                    if (selected) Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
-                    IconButton(onClick = { removing = account }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Remove ${account.login}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    .heightIn(min = 64.dp)
+                    .padding(start = 24.dp, end = 8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(account.login, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                    Text(
+                        listOfNotNull(
+                            tokenKindName(account.tokenKind) + " token",
+                            account.apiBaseUrl.takeIf { it != GitHubClient.DEFAULT_BASE_URL }?.removePrefix("https://"),
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (selected) Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                IconButton(onClick = { removing = account }) {
+                    Icon(Icons.Default.Delete, contentDescription = "Remove ${account.login}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onDismiss()
-                        onAddAccount()
-                    }
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 24.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(16.dp))
-                Text("Add account", style = MaterialTheme.typography.bodyLarge)
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onDismiss()
-                        onSettings()
-                    }
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 24.dp),
-            ) {
-                Icon(Icons.Default.Settings, contentDescription = null)
-                Spacer(Modifier.width(16.dp))
-                Text("Settings", style = MaterialTheme.typography.bodyLarge)
-            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onAddAccount)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 24.dp),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(Modifier.width(16.dp))
+            Text("Add account", style = MaterialTheme.typography.bodyLarge)
+        }
+        if (onSettings != null) Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onSettings)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 24.dp),
+        ) {
+            Icon(Icons.Default.Settings, contentDescription = null)
+            Spacer(Modifier.width(16.dp))
+            Text("Settings", style = MaterialTheme.typography.bodyLarge)
         }
     }
 

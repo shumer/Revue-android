@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -53,7 +52,7 @@ fun CommitScreen(app: AppState, account: Account, ref: CommitRef, onBack: () -> 
             TopAppBar(
                 title = { Text(openFile?.name ?: "Commit ${ref.sha.take(7)}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = { if (openFile != null) openPath = null else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    BackButton({ if (openFile != null) openPath = null else onBack() }, isInside = openFile != null)
                 },
                 actions = {
                     IconButton(onClick = reload) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
