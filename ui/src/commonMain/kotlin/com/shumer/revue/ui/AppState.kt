@@ -1,4 +1,4 @@
-package com.shumer.revue.android
+package com.shumer.revue.ui
 
 import com.shumer.revue.PreferencesFile
 import com.shumer.revue.RepositoryListStore

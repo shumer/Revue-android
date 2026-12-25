@@ -1,4 +1,4 @@
-package com.shumer.revue.android
+package com.shumer.revue.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box

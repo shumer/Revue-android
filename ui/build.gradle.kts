@@ -46,6 +46,14 @@ kotlin {
     }
 }
 
+// The fonts of code are Compose resources, so the desktop app gets them with the screens. The name of the
+// generated class is fixed, so it stays the same wherever the resources live.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.shumer.revue.ui.resources"
+    generateResClass = always
+}
+
 android {
     namespace = "com.shumer.revue.ui"
     compileSdk = libs.versions.android.compileSdk.get().toInt()

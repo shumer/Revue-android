@@ -1,4 +1,4 @@
-package com.shumer.revue.android
+package com.shumer.revue.ui
 
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.IconButton

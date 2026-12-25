@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
+import com.shumer.revue.ui.OpenTarget
+import com.shumer.revue.ui.RevueApp
 
 class MainActivity : ComponentActivity() {
     /** What a tapped notification asks to open. The screens take it and clear it. */

@@ -16,6 +16,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.shumer.revue.PullRequestRef
 import com.shumer.revue.ReviewRequestMessage
+import com.shumer.revue.ui.OpenTarget
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
