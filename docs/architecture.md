@@ -374,12 +374,13 @@ started with `./gradlew :desktopApp:run`.
   size the release states and begin as an installer package does. The installer is not signed, so
   nothing tells who built it beyond its coming over HTTPS from the repository of the app.
 - **Notifications** (`WindowsNotifier`). Windows shows a notification through an icon next to the clock,
-  so the app keeps one there while it runs (`Tray` of Compose, no library). The window gives the notifier
+  so the app keeps one there while it runs (`TrayIcon` of AWT, no library; the `Tray` of Compose
+  answers a double click only). The window gives the notifier
   what it cannot have at its creation: the way to show a notification, the look at the queues and
   whether the window has the focus. Without the icon notifications count as not allowed. The screens
   look at the queues only while the person is in the window, so `schedule` starts a look of its own
   every 5 minutes that runs only while the window is behind others, minimized or hidden. The cross of the
-  window hides it and leaves the app next to the clock: a double click on the icon or "Open Revue" in its
+  window hides it and leaves the app next to the clock: a click on the icon or "Open Revue" in its
   menu brings the window back, "Quit" there ends the app. Nothing stops a second copy from being started.
   A click on a notification brings the window back and opens its pull request next to the
   review queue (`Navigation.open`). Windows does not say which of several notifications was clicked, so

@@ -1,5 +1,6 @@
 package com.shumer.revue.desktop
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,15 +13,18 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Notification
-import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.isTraySupported
-import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import com.shumer.revue.ui.AppState
 import com.shumer.revue.ui.RevueApp
+import java.awt.MenuItem
+import java.awt.PopupMenu
+import java.awt.SystemTray
+import java.awt.TrayIcon
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import javax.imageio.ImageIO
 import kotlinx.coroutines.launch
 import org.jetbrains.skia.Image
 
@@ -31,7 +35,8 @@ fun main() = application {
     val notifier = platform.notifier
     val backHandlers = remember { BackHandlers() }
     // The icon of the Mac app, so the two are told apart from other apps and not from each other.
-    val icon = remember { BitmapPainter(Image.makeFromEncoded(object {}.javaClass.getResource("/icon.png")!!.readBytes()).toComposeImageBitmap()) }
+    val iconFile = remember { object {}.javaClass.getResource("/icon.png")!! }
+    val icon = remember { BitmapPainter(Image.makeFromEncoded(iconFile.readBytes()).toComposeImageBitmap()) }
     // The cross of the window hides it and leaves the app next to the clock, where it goes on looking at the
     // review queues. `raised` counts the times the window was asked to the front.
     var isShown by remember { mutableStateOf(true) }
@@ -41,28 +46,36 @@ fun main() = application {
         raised++
     }
     // Windows shows a notification through an icon next to the clock, so the icon is there while the app runs.
-    if (isTraySupported) {
-        val tray = rememberTrayState()
-        Tray(
-            icon,
-            state = tray,
-            tooltip = "Revue",
-            // A click on a notification, or a double click on the icon.
-            onAction = {
-                notifier.clicked()
-                show()
-            },
-            menu = {
-                Item("Open Revue", onClick = show)
-                Item("Quit", onClick = ::exitApplication)
-            },
-        )
-        LaunchedEffect(tray) { notifier.toast = Toast { title, text -> tray.sendNotification(Notification(title, text)) } }
+    // It is the icon of AWT itself: the `Tray` of Compose opens the window on a double click only.
+    val hasTray = remember { SystemTray.isSupported() }
+    if (hasTray) {
+        DisposableEffect(Unit) {
+            val menu = PopupMenu().apply {
+                add(MenuItem("Open Revue").apply { addActionListener { show() } })
+                add(MenuItem("Quit").apply { addActionListener { exitApplication() } })
+            }
+            val place = TrayIcon(ImageIO.read(iconFile), "Revue", menu).apply {
+                isImageAutoSize = true
+                addMouseListener(object : MouseAdapter() {
+                    override fun mouseClicked(event: MouseEvent) {
+                        if (event.button == MouseEvent.BUTTON1) show()
+                    }
+                })
+                // A click on a notification.
+                addActionListener {
+                    notifier.clicked()
+                    show()
+                }
+            }
+            SystemTray.getSystemTray().add(place)
+            notifier.toast = Toast { title, text -> place.displayMessage(title, text, TrayIcon.MessageType.NONE) }
+            onDispose { SystemTray.getSystemTray().remove(place) }
+        }
     }
     val windowState = rememberWindowState(width = 1400.dp, height = 860.dp)
     Window(
         // Without a place next to the clock a hidden window could not be brought back.
-        onCloseRequest = { if (isTraySupported) isShown = false else exitApplication() },
+        onCloseRequest = { if (hasTray) isShown = false else exitApplication() },
         visible = isShown,
         title = "Revue",
         icon = icon,

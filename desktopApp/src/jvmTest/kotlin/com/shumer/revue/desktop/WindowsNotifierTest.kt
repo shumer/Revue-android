@@ -69,6 +69,18 @@ class WindowsNotifierTest {
     }
 
     @Test
+    fun aSecondClickLeadsNowhereAgain() = runTest {
+        val notifier = WindowsNotifier(backgroundScope).apply { toast = Toast { _, _ -> } }
+        notifier.post(listOf(message()))
+        notifier.clicked()
+        notifier.target = null
+
+        notifier.clicked()
+
+        assertNull(notifier.target)
+    }
+
+    @Test
     fun aClickBeforeAnyNotificationLeadsNowhere() = runTest {
         val notifier = WindowsNotifier(backgroundScope).apply { toast = Toast { _, _ -> } }
 

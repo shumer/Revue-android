@@ -51,9 +51,10 @@ class WindowsNotifier(private val scope: CoroutineScope, private val interval: D
         shown = messages.singleOrNull()?.let { OpenTarget(it.account, it.ref) } ?: OpenTarget(messages.first().account, null)
     }
 
-    /** A notification was clicked. */
+    /** A notification was clicked. It leads somewhere once: a later click on the icon is not a click on it. */
     fun clicked() {
         target = shown
+        shown = null
     }
 
     override fun schedule(enabled: Boolean) {
