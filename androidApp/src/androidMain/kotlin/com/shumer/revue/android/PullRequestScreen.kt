@@ -64,7 +64,6 @@ import com.shumer.revue.CommitRef
 import com.shumer.revue.PagedState
 import com.shumer.revue.PullRequestState
 import com.shumer.revue.ReviewFile
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight

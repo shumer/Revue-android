@@ -1,6 +1,5 @@
 package com.shumer.revue.android
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.OutlinedTextField
@@ -126,7 +125,7 @@ val LocalScreenActive = compositionLocalOf { true }
 /** Back for a screen of the stack. Only the screen on top answers. */
 @Composable
 fun ScreenBackHandler(onBack: () -> Unit) {
-    BackHandler(enabled = LocalScreenActive.current, onBack = onBack)
+    LocalPlatformUi.current.BackHandler(enabled = LocalScreenActive.current, onBack = onBack)
 }
 
 /** Runs the block when the screen is shown and again every time it comes back on top, so what a screen above changed is seen. */

@@ -56,19 +56,19 @@ object UpdateCheck {
     /** Not at launch: the app is busy putting itself on screen, and an update is the least urgent thing it does. */
     val FIRST_CHECK_DELAY: Duration = 30.seconds
 
-    /** The build `scripts/release.sh` attaches: `Revue-<version>.apk`. */
-    fun asset(release: Release): ReleaseAsset? = release.assets.firstOrNull { it.name.startsWith("Revue-") && it.name.endsWith(".apk") }
+    /** The build of a release for one platform. A release holds a file for each, and the platform knows its own. */
+    fun asset(release: Release, isBuild: (String) -> Boolean): ReleaseAsset? = release.assets.firstOrNull { isBuild(it.name) }
 
     /**
-     * Null when there is nothing to do: a draft, a prerelease, no build attached, a tag that is not a
+     * Null when there is nothing to do: a draft, a prerelease, no build for this platform attached, a tag that is not a
      * version, or not newer than what is running. Not newer rather than not equal: a copy built from a
      * commit past the last tag runs a version the tag also names, and must not be offered itself.
      */
-    fun available(current: String, release: Release): AvailableUpdate? {
+    fun available(current: String, release: Release, isBuild: (String) -> Boolean): AvailableUpdate? {
         if (release.draft || release.prerelease) return null
         val latest = SemanticVersion.parse(release.tagName) ?: return null
         val running = SemanticVersion.parse(current) ?: return null
-        val asset = asset(release) ?: return null
+        val asset = asset(release, isBuild) ?: return null
         return if (latest > running) AvailableUpdate(latest, release.htmlUrl, asset) else null
     }
 }
@@ -94,9 +94,8 @@ data class UpdateState(
 class UpdateStore(
     private val currentVersion: String,
     private val client: GitHubClient,
+    private val installer: UpdateInstaller,
     private val repository: String = UpdateCheck.REPOSITORY,
-    /** Gets the downloaded build and puts it in front of the person to install. */
-    private val installer: suspend (AvailableUpdate, ByteArray) -> Unit,
 ) {
     private val current = MutableStateFlow(UpdateState())
     val state: StateFlow<UpdateState> = current.asStateFlow()
@@ -106,7 +105,7 @@ class UpdateStore(
         current.update { it.copy(isChecking = true, error = null) }
         try {
             val available = try {
-                UpdateCheck.available(currentVersion, client.latestRelease(repository))
+                UpdateCheck.available(currentVersion, client.latestRelease(repository), installer::isBuild)
             } catch (e: GitHubError.Http) {
                 // No release was published yet, so there is nothing newer.
                 if (e.status == 404) null else throw e
@@ -126,7 +125,7 @@ class UpdateStore(
         if (current.value.isBusy) return
         current.update { it.copy(isInstalling = true, error = null) }
         try {
-            installer(update, client.assetBytes(update.asset.id, repository))
+            installer.install(update, client.assetBytes(update.asset.id, repository))
             current.update { it.copy(isInstalling = false) }
         } catch (e: CancellationException) {
             current.update { it.copy(isInstalling = false) }

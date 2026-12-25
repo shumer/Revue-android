@@ -1,8 +1,5 @@
 package com.shumer.revue.android
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -28,11 +24,11 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(app: AppState, onBack: () -> Unit) {
     val settings by app.settings.settings.collectAsState()
     val updates by app.updates.state.collectAsState()
-    val context = LocalContext.current
-    var allowed by remember { mutableStateOf(Notifications.isAllowed(context)) }
+    val ui = LocalPlatformUi.current
+    val notifier = app.platform.notifier
+    var allowed by remember { mutableStateOf(notifier.isAllowed) }
     // The person may have switched notifications on or off in the system settings meanwhile.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = Notifications.isAllowed(context) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = Notifications.isAllowed(context) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = notifier.isAllowed }
     ScreenBackHandler(onBack)
 
     Scaffold(
@@ -107,8 +103,8 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                     checked = settings.notifiesReviewRequests,
                     onCheckedChange = { on ->
                         app.settings.update { it.copy(notifiesReviewRequests = on) }
-                        Notifications.schedule(context, on)
-                        if (on && !allowed && Notifications.needsPermission) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        notifier.schedule(on)
+                        if (on && !allowed) app.scope.launch { allowed = ui.askForNotifications() }
                     },
                 )
             }
@@ -134,8 +130,8 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
                 Text(
                     when {
                         updates.isChecking -> "Checking..."
-                        updates.isChecked && updates.available == null && updates.error == null -> "Revue ${BuildInfo.version(context)} is the latest version."
-                        else -> "Revue ${BuildInfo.version(context)}"
+                        updates.isChecked && updates.available == null && updates.error == null -> "Revue ${app.platform.version} is the latest version."
+                        else -> "Revue ${app.platform.version}"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -145,11 +141,4 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
             updates.error?.takeIf { updates.available == null }?.let { ErrorNotice("The check for updates failed. ${ErrorText.describe(it)}") }
         }
     }
-}
-
-/** What this copy of the app is. */
-object BuildInfo {
-    fun version(context: android.content.Context): String =
-        // Our own package is always found; the name is null only for a build without one.
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
 }

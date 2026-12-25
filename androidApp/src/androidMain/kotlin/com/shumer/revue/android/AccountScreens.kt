@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.shumer.revue.Account
+import kotlin.time.Instant
 import com.shumer.revue.AccountSnapshot
 import com.shumer.revue.ApiAddress
 import com.shumer.revue.ErrorText
@@ -62,9 +63,6 @@ import com.shumer.revue.Loadable
 import com.shumer.revue.SsoStatus
 import com.shumer.revue.TokenKind
 import com.shumer.revue.TokenReport
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -186,7 +184,7 @@ fun AddAccountScreen(app: AppState, onBack: (() -> Unit)?, onSaved: () -> Unit) 
             (check as? Loadable.Failed)?.let { ErrorNotice(ErrorText.describe(it.error)) }
 
             if (checked != null) {
-                TokenReportCard(checked.report)
+                TokenReportCard(checked.report, app.platform::formatDate)
                 saveError?.let { ErrorNotice(it) }
                 Button(
                     onClick = {
@@ -207,7 +205,7 @@ fun AddAccountScreen(app: AppState, onBack: (() -> Unit)?, onSaved: () -> Unit) 
 
 /** What the token can see, and what it cannot until something is done about it. */
 @Composable
-private fun TokenReportCard(report: TokenReport) {
+private fun TokenReportCard(report: TokenReport, formatDate: (Instant) -> String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -231,10 +229,7 @@ private fun TokenReportCard(report: TokenReport) {
         )
         ReportLine(
             "Expires",
-            report.expiresAt?.let {
-                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-                    .format(java.time.Instant.ofEpochSecond(it.epochSeconds).atZone(ZoneId.systemDefault()))
-            } ?: "No expiry reported",
+            report.expiresAt?.let(formatDate) ?: "No expiry reported",
         )
         if (report.missingScopes.isNotEmpty()) {
             Warning(

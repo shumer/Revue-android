@@ -1,10 +1,5 @@
 package com.shumer.revue.android
 
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,11 +40,10 @@ import com.shumer.revue.shownName
 import com.shumer.revue.valueOrNull
 import kotlin.time.Clock
 import kotlin.time.Instant
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** The marks of a release: the latest one, a draft, a pre-release. */
 @Composable
@@ -111,18 +104,6 @@ fun ReleasesTab(app: AppState, client: GitHubClient, repository: String, onOpen:
     }
 }
 
-/** The name and the size of a file the person picked, as far as its provider tells. */
-private fun pickedFile(context: Context, uri: Uri): Pair<String, Long?> {
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let(cursor::getString)
-            val size = cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
-            return (name ?: "file") to size
-        }
-    }
-    return (uri.lastPathSegment ?: "file") to null
-}
-
 /** One release: its notes, the workflows it started, its files, and what can be done with it. */
 @Composable
 fun ReleaseScreen(
@@ -138,13 +119,12 @@ fun ReleaseScreen(
     val store = created.getOrNull()
     val state by (store?.state ?: remember { MutableStateFlow(ReleaseState()) }).collectAsState()
     val act: (suspend ReleaseStore.() -> Unit) -> Unit = { change -> store?.let { app.scope.launch { it.change() } } }
-    val context = LocalContext.current
+    val ui = LocalPlatformUi.current
     val uriHandler = LocalUriHandler.current
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<String?>(null) }
     // A problem with a file on the phone: too large, or it could not be read or written.
     var fileProblem by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf<ReleaseAsset?>(null) }
     val release = state.release.valueOrNull
 
     // Shown again after the form changed the release.
@@ -158,32 +138,37 @@ fun ReleaseScreen(
     LaunchedEffect(state.isDeleted) { if (state.isDeleted) onBack() }
     ScreenBackHandler(onBack)
 
-    val attach = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val attach: () -> Unit = {
         app.scope.launch {
-            try {
-                val (name, size) = pickedFile(context, uri)
-                if (size != null && size > ReleaseRules.ASSET_LIMIT) {
-                    fileProblem = "$name is ${ByteSize.describe(size)}. Files over ${ByteSize.describe(ReleaseRules.ASSET_LIMIT)} are attached on GitHub."
-                    return@launch
-                }
-                val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-                if (bytes == null) fileProblem = "$name could not be read." else store?.attach(bytes, name, context.contentResolver.getType(uri) ?: "application/octet-stream")
-            } catch (e: java.io.IOException) {
-                fileProblem = "The file could not be read: ${e.message}"
+            val file = ui.pickFile() ?: return@launch
+            val size = file.size
+            if (size != null && size > ReleaseRules.ASSET_LIMIT) {
+                fileProblem = "${file.name} is ${ByteSize.describe(size)}. Files over ${ByteSize.describe(ReleaseRules.ASSET_LIMIT)} are attached on GitHub."
+                return@launch
             }
+            val bytes = try {
+                file.read()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // How reading a file fails is the platform's own business; whatever it was, the person is told.
+                fileProblem = "The file could not be read: ${e.message}"
+                return@launch
+            }
+            if (bytes == null) fileProblem = "${file.name} could not be read." else store?.attach(bytes, file.name, file.contentType)
         }
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val asset = saving
-        saving = null
-        if (uri == null || asset == null) return@rememberLauncherForActivityResult
+    val save: (ReleaseAsset) -> Unit = { asset ->
         app.scope.launch {
+            val sink = ui.saveFile(asset.name) ?: return@launch
             // A refusal of GitHub is kept by the store and shown as any other.
             val bytes = store?.bytes(asset) ?: return@launch
             try {
-                withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw java.io.IOException("the place cannot be written to") }
-            } catch (e: java.io.IOException) {
+                sink.write(bytes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // As with reading: the platform knows why, the person is told that it failed.
                 fileProblem = "${asset.name} could not be saved: ${e.message}"
             }
         }
@@ -202,7 +187,7 @@ fun ReleaseScreen(
                             val actions = listOfNotNull(
                                 "Edit" to { release?.let(onEdit) ?: Unit },
                                 ("Publish" to { confirm = "publish" }).takeIf { release?.draft == true },
-                                "Attach a file" to { attach.launch("*/*") },
+                                "Attach a file" to { attach() },
                                 "Delete" to { confirm = "delete" },
                                 "Open on GitHub" to { uriHandler.openWeb(release?.htmlUrl) },
                             )
@@ -254,8 +239,7 @@ fun ReleaseScreen(
                             if (asset.size > ReleaseRules.ASSET_LIMIT) {
                                 fileProblem = "${asset.name} is ${ByteSize.describe(asset.size)}. Files over ${ByteSize.describe(ReleaseRules.ASSET_LIMIT)} are downloaded on GitHub."
                             } else {
-                                saving = asset
-                                save.launch(asset.name)
+                                save(asset)
                             }
                         }.heightIn(min = 48.dp),
                     ) {

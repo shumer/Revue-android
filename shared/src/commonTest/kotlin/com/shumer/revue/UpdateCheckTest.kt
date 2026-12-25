@@ -19,15 +19,23 @@ class UpdateCheckTest {
         Reply(body = """{"id": 1, "tag_name": "$tag", "html_url": "https://github.com/shumer/Revue-android/releases/tag/$tag", "draft": false, "prerelease": false,
             "assets": [{"id": 7, "name": "Revue-${tag.removePrefix("v")}.apk", "size": 3}]}""")
 
-    private class Installed {
+    /** The installer of a platform whose builds end in one suffix: ".apk" on Android, ".msi" on Windows. */
+    private class Installed(val suffix: String = ".apk", val fails: Boolean = false) : UpdateInstaller {
         val builds = mutableListOf<Pair<String, ByteArray>>()
+
+        override fun isBuild(assetName: String) = assetName.startsWith("Revue-") && assetName.endsWith(suffix)
+
+        override suspend fun install(update: AvailableUpdate, bytes: ByteArray) {
+            if (fails) error("No room")
+            builds += update.version.toString() to bytes
+        }
     }
 
-    private fun store(transport: StubTransport, current: String = "0.2.0", installed: Installed = Installed(), fails: Boolean = false) =
-        UpdateStore(current, GitHubClient(token = null, transport = transport)) { update, bytes ->
-            if (fails) error("No room")
-            installed.builds += update.version.toString() to bytes
-        }
+    private val apk = Installed()::isBuild
+    private val msi = Installed(".msi")::isBuild
+
+    private fun store(transport: StubTransport, current: String = "0.2.0", installed: Installed = Installed()) =
+        UpdateStore(current, GitHubClient(token = null, transport = transport), installed)
 
     @Test
     fun versionsCompareByNumber() {
@@ -42,16 +50,37 @@ class UpdateCheckTest {
 
     @Test
     fun onlyANewerPublishedReleaseWithABuildCounts() {
-        assertEquals("0.3.0", UpdateCheck.available("0.2.0", release())?.version.toString())
-        assertEquals(7L, UpdateCheck.available("0.2.0", release())?.asset?.id)
-        assertNull(UpdateCheck.available("0.3.0", release()))
-        assertNull(UpdateCheck.available("0.4.0", release()))
-        assertNull(UpdateCheck.available("0.2.0", release(draft = true)))
-        assertNull(UpdateCheck.available("0.2.0", release(prerelease = true)))
-        assertNull(UpdateCheck.available("0.2.0", release("nightly")))
-        assertNull(UpdateCheck.available("0.2.0", release(assets = listOf("Source.zip", "Revue-0.3.0-macos.zip"))))
-        assertNull(UpdateCheck.available("dev", release()))
-        assertEquals("Revue-0.3.0.apk", UpdateCheck.asset(release(assets = listOf("notes.txt", "Revue-0.3.0.apk")))?.name)
+        assertEquals("0.3.0", UpdateCheck.available("0.2.0", release(), apk)?.version.toString())
+        assertEquals(7L, UpdateCheck.available("0.2.0", release(), apk)?.asset?.id)
+        assertNull(UpdateCheck.available("0.3.0", release(), apk))
+        assertNull(UpdateCheck.available("0.4.0", release(), apk))
+        assertNull(UpdateCheck.available("0.2.0", release(draft = true), apk))
+        assertNull(UpdateCheck.available("0.2.0", release(prerelease = true), apk))
+        assertNull(UpdateCheck.available("0.2.0", release("nightly"), apk))
+        assertNull(UpdateCheck.available("0.2.0", release(assets = listOf("Source.zip", "Revue-0.3.0-macos.zip")), apk))
+        assertNull(UpdateCheck.available("dev", release(), apk))
+        assertEquals("Revue-0.3.0.apk", UpdateCheck.asset(release(assets = listOf("notes.txt", "Revue-0.3.0.apk")), apk)?.name)
+    }
+
+    @Test
+    fun eachPlatformTakesOnlyItsOwnBuildOfARelease() {
+        // A release with both builds: each side finds its own file.
+        val both = release(assets = listOf("Revue-0.3.0.msi", "Revue-0.3.0.apk"))
+        assertEquals("Revue-0.3.0.apk", UpdateCheck.available("0.2.0", both, apk)?.asset?.name)
+        assertEquals("Revue-0.3.0.msi", UpdateCheck.available("0.2.0", both, msi)?.asset?.name)
+        // A release that holds only the other platform's build is not an update here, however new it is.
+        assertNull(UpdateCheck.available("0.2.0", release(assets = listOf("Revue-0.3.0.msi")), apk))
+        assertNull(UpdateCheck.available("0.2.0", release(assets = listOf("Revue-0.3.0.apk")), msi))
+    }
+
+    @Test
+    fun aReleaseWithoutThisPlatformsBuildLeavesTheStoreUpToDate() = runTest {
+        val transport = StubTransport.replies("/repos/shumer/Revue-android/releases/latest" to releaseJson("v0.3.0"))
+        val windows = store(transport, installed = Installed(".msi"))
+        windows.check()
+        assertTrue(windows.state.value.isChecked)
+        assertNull(windows.state.value.available)
+        assertNull(windows.state.value.error)
     }
 
     @Test
@@ -121,7 +150,7 @@ class UpdateCheckTest {
         val broken = store(StubTransport.replies(
             "/repos/shumer/Revue-android/releases/latest" to releaseJson("v0.3.0"),
             "/repos/shumer/Revue-android/releases/assets/7" to Reply(bytes = byteArrayOf(1)),
-        ), fails = true)
+        ), installed = Installed(fails = true))
         broken.check()
         broken.install()
         assertEquals("No room", broken.state.value.error?.message)

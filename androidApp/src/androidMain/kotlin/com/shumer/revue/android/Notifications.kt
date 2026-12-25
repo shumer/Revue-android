@@ -19,9 +19,6 @@ import com.shumer.revue.ReviewRequestMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Where a tap on a notification leads: an account, and a pull request or, without one, the review queue. */
-data class OpenTarget(val account: String, val ref: PullRequestRef?)
-
 /** The notifications about pull requests that started waiting for a review, and the look that finds them. */
 object Notifications {
     private const val CHANNEL = "review-requests"
@@ -94,7 +91,7 @@ class ReviewRequestJob : JobService() {
     private var running: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        val app = AppState.get(applicationContext)
+        val app = RevueProcess.app(applicationContext)
         running = app.scope.launch {
             try {
                 app.checkReviewRequests()
