@@ -362,6 +362,7 @@ started with `./gradlew :desktopApp:run`.
 - **Files**: `%LOCALAPPDATA%\Revue`, with `accounts.json` as on Android: never a token.
 - **Windows on ARM.** Compose Multiplatform 1.7 has no desktop build for Windows on ARM, so the module names
   the x64 one (`compose.desktop.windows_x64`). The tests run on any JDK. Running the window needs an x64 JDK,
-  also on an ARM machine, where Windows emulates it.
+  also on an ARM machine, where Windows emulates it. The owner decided that emulation is enough, so Compose
+  is not moved to 1.8, the first version with a build for Windows on ARM, for this alone.
 - **Libraries**: JNA 5.17.0 (`jna-platform`, Apache 2.0) for the call into Windows, and
   `kotlinx-coroutines-swing`, which gives coroutines the main thread of a desktop app.
