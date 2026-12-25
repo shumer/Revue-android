@@ -92,6 +92,13 @@ fun ScreenBackHandler(onBack: () -> Unit) {
     BackHandler(enabled = LocalScreenActive.current, onBack = onBack)
 }
 
+/** Runs the block when the screen is shown and again every time it comes back on top, so what a screen above changed is seen. */
+@Composable
+fun OnShown(key: Any?, block: suspend () -> Unit) {
+    val active = LocalScreenActive.current
+    LaunchedEffect(key, active) { if (active) block() }
+}
+
 /** How wide one character of the code font is, in ems. It places the rest of a wrapped line under its code. */
 private const val CHARACTER_WIDTH = 0.6f
 

@@ -13,6 +13,14 @@ import kotlin.time.Instant
 import kotlinx.serialization.SerializationException
 
 class TextsTest {
+    @Test
+    fun aSizeIsSaidInTheUnitThatFits() {
+        assertEquals(
+            listOf("0 B", "999 B", "1.0 KB", "1.5 KB", "10 KB", "1.0 MB", "20 MB", "1.0 GB", "5000 GB"),
+            listOf(0L, 999, 1000, 1500, 9_960, 999_600, 20_400_000, 1_000_000_000, 5_000_000_000_000).map(ByteSize::describe),
+        )
+    }
+
     private val now = Instant.parse("2026-12-24T12:00:00Z")
 
     @Test

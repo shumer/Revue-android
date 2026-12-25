@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shumer.revue.Account
+import com.shumer.revue.Check
 import com.shumer.revue.CheckSummary
 import com.shumer.revue.ErrorText
 import com.shumer.revue.Loadable
@@ -88,7 +89,7 @@ private sealed interface Showing {
 
 /** A pull request in full: what it is, who reviews it, the conversation with its threads, the checks, and merging. */
 @Composable
-fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBack: () -> Unit, onOpenCommit: (CommitRef) -> Unit) {
+fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBack: () -> Unit, onOpenCommit: (CommitRef) -> Unit, onOpenCheck: (Check.Run) -> Unit) {
     // The client needs the token of the account, and reading it can fail.
     val created = remember(ref, account.id) { runCatching { PullRequestStore(ref, app.accounts.client(account)) } }
     val store = created.getOrNull()
@@ -216,7 +217,7 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
                     )
                     else -> PullRequestContent(
                         state, pullRequest, store, act, threadActions, conversationList,
-                        onFiles = { showing = Showing.Files }, onReview = { reviewing = true }, onOpenCommit = onOpenCommit, modifier = body.imePadding(),
+                        onFiles = { showing = Showing.Files }, onReview = { reviewing = true }, onOpenCommit = onOpenCommit, onOpenCheck = onOpenCheck, modifier = body.imePadding(),
                     )
                 }
             }
@@ -256,6 +257,7 @@ private fun PullRequestContent(
     onFiles: () -> Unit,
     onReview: () -> Unit,
     onOpenCommit: (CommitRef) -> Unit,
+    onOpenCheck: (Check.Run) -> Unit,
     modifier: Modifier,
 ) {
     val scroll = rememberCoroutineScope()
@@ -341,7 +343,7 @@ private fun PullRequestContent(
             }
         }
 
-        item(key = "checks") { ChecksSection(state.checks) }
+        item(key = "checks") { ChecksSection(state.checks, onOpenCheck) }
         item(key = "merge") { MergeSection(state, pullRequest, store, act) }
         item(key = "comment") { CommentBox(state, act, onReview) }
     }

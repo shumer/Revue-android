@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.key
+import com.shumer.revue.CheckRef
 import com.shumer.revue.CommitRef
 import android.graphics.Color
 import android.os.Bundle
@@ -57,6 +58,10 @@ private sealed interface Screen {
     data class Repository(val fullName: String) : Screen
     data class Commit(val ref: CommitRef) : Screen
     data class NewPullRequest(val repository: String) : Screen
+    data class Check(val ref: CheckRef) : Screen
+    data class Release(val repository: String, val id: Long) : Screen
+    /** `editing` is null for a new release. */
+    data class ReleaseForm(val repository: String, val editing: com.shumer.revue.Release?) : Screen
 }
 
 @Composable
@@ -97,13 +102,30 @@ private fun AppRoot(app: AppState) {
                         val back = { stack = stack.take(index) }
                         when (screen) {
                             Screen.AddAccount -> AddAccountScreen(app, onBack = back, onSaved = { stack = emptyList() })
-                            is Screen.PullRequest -> PullRequestScreen(app, account, screen.ref, onBack = back, onOpenCommit = { stack = stack + Screen.Commit(it) })
+                            is Screen.PullRequest -> PullRequestScreen(
+                                app, account, screen.ref, onBack = back,
+                                onOpenCommit = { stack = stack + Screen.Commit(it) },
+                                onOpenCheck = { stack = stack + Screen.Check(CheckRef(screen.ref.repository, it.id, it.isActionsJob)) },
+                            )
+                            is Screen.Check -> CheckScreen(app, account, screen.ref, onBack = back)
+                            is Screen.Release -> ReleaseScreen(
+                                app, account, screen.repository, screen.id, onBack = back,
+                                onEdit = { stack = stack + Screen.ReleaseForm(screen.repository, it) },
+                                onOpenCheck = { stack = stack + Screen.Check(CheckRef(screen.repository, it.id, it.isActionsJob)) },
+                            )
+                            is Screen.ReleaseForm -> ReleaseFormScreen(
+                                app, account, screen.repository, screen.editing, onBack = back,
+                                // A new release opens in place of the form; a changed one is the screen under it, which reads it again.
+                                onSaved = { stack = stack.take(index) + listOfNotNull(Screen.Release(screen.repository, it.id).takeIf { screen.editing == null }) },
+                            )
                             is Screen.Repository -> RepositoryScreen(
                                 app, account, screen.fullName,
                                 onBack = back,
                                 onOpenCommit = { stack = stack + Screen.Commit(it) },
                                 onOpenPullRequest = { stack = stack + Screen.PullRequest(it) },
                                 onNewPullRequest = { stack = stack + Screen.NewPullRequest(screen.fullName) },
+                                onOpenRelease = { stack = stack + Screen.Release(screen.fullName, it.id) },
+                                onNewRelease = { stack = stack + Screen.ReleaseForm(screen.fullName, null) },
                             )
                             is Screen.Commit -> CommitScreen(app, account, screen.ref, onBack = back)
                             is Screen.NewPullRequest -> NewPullRequestScreen(

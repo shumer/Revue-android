@@ -44,6 +44,7 @@ import com.shumer.revue.PagedStore
 import com.shumer.revue.PullRequestFilter
 import com.shumer.revue.PullRequestRef
 import com.shumer.revue.RelativeTime
+import com.shumer.revue.Release
 import com.shumer.revue.RepositoryBrowser
 import com.shumer.revue.pullRequests
 import com.shumer.revue.shownName
@@ -53,7 +54,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-private enum class RepositoryTab(val title: String) { CODE("Code"), COMMITS("Commits"), PULLS("Pull requests") }
+private enum class RepositoryTab(val title: String) { CODE("Code"), COMMITS("Commits"), PULLS("Pull requests"), RELEASES("Releases") }
 
 private enum class FileViewKind(val title: String) { SOURCE("Source"), BLAME("Blame"), HISTORY("History") }
 
@@ -67,6 +68,8 @@ fun RepositoryScreen(
     onOpenCommit: (CommitRef) -> Unit,
     onOpenPullRequest: (PullRequestRef) -> Unit,
     onNewPullRequest: () -> Unit,
+    onOpenRelease: (Release) -> Unit,
+    onNewRelease: () -> Unit,
 ) {
     // The client needs the token of the account, and reading it can fail.
     val created = remember(fullName, account.id) { runCatching { app.accounts.client(account).let { it to RepositoryBrowser(fullName, it) } } }
@@ -143,7 +146,8 @@ fun RepositoryScreen(
                     onPick = { act { select(it) } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-                TabRow(selectedTabIndex = tab.ordinal) {
+                // Four titles do not fit the width of a phone, so the row scrolls.
+                ScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                     for (item in RepositoryTab.entries) {
                         Tab(selected = item == tab, onClick = { tab = item }, text = { Text(item.title, maxLines = 1) })
                     }
@@ -154,6 +158,7 @@ fun RepositoryScreen(
                         CommitList(app, remember { browser.history() }) { onOpenCommit(CommitRef(fullName, it)) }
                     }
                     RepositoryTab.PULLS -> PullRequestsTab(app, client, fullName, onOpenPullRequest, onNewPullRequest)
+                    RepositoryTab.RELEASES -> ReleasesTab(app, client, fullName, onOpenRelease, onNewRelease)
                 }
             }
         }
@@ -404,7 +409,8 @@ private fun PullRequestsTab(app: AppState, client: GitHubClient, repository: Str
     val store = stores.getValue(filter)
     val state by store.state.collectAsState()
     val now = remember(state.items) { Clock.System.now() }
-    LaunchedEffect(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() } }
+    // Coming back from a pull request or the form shows what was changed there.
+    OnShown(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() } }
 
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {

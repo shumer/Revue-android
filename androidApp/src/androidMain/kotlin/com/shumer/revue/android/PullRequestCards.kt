@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shumer.revue.Check
+import kotlin.time.Instant
 import com.shumer.revue.CheckState
 import com.shumer.revue.CheckSummary
 import com.shumer.revue.CopilotEffort
@@ -87,7 +88,7 @@ fun Section(title: String, modifier: Modifier = Modifier, trailing: @Composable 
 
 /** A confirmation for something that cannot be taken back with one tap. */
 @Composable
-fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = "Cancel") {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -98,7 +99,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
                 onConfirm()
             }) { Text(confirm, color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
     )
 }
 
@@ -231,7 +232,7 @@ private fun RequestReviewSheet(state: PullRequestState, act: Act, onDismiss: () 
 }
 
 @Composable
-private fun CheckMark(state: CheckState) {
+fun CheckMark(state: CheckState) {
     val colors = LocalStateColors.current
     val (icon, color) = when (state) {
         CheckState.SUCCESS -> Icons.Default.Check to colors.open
@@ -243,14 +244,19 @@ private fun CheckMark(state: CheckState) {
 }
 
 /** "1m 12s" for a check that ran, nothing for one that reports no times. */
-private fun duration(check: Check): String? {
-    val seconds = (check.completedAt ?: return null).epochSeconds - (check.startedAt ?: return null).epochSeconds
+fun duration(check: Check): String? = duration(check.startedAt, check.completedAt)
+
+fun duration(startedAt: Instant?, completedAt: Instant?): String? {
+    val seconds = (completedAt ?: return null).epochSeconds - (startedAt ?: return null).epochSeconds
     return if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
 }
 
-/** The checks of the head commit: the verdict, how many ended how, and the list, which opens by itself when something needs a look. */
+/**
+ * The checks of a commit or of a release: the verdict, how many ended how, and the list, which opens by itself
+ * when something needs a look. A check run opens inside the app; a commit status is only a link.
+ */
 @Composable
-fun ChecksSection(checks: Loadable<List<Check>>) {
+fun ChecksSection(checks: Loadable<List<Check>>, onOpen: (Check.Run) -> Unit) {
     val uriHandler = LocalUriHandler.current
     when (checks) {
         Loadable.Idle, Loadable.Loading -> Unit
@@ -284,7 +290,9 @@ fun ChecksSection(checks: Loadable<List<Check>>) {
                     for (check in checks.value) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().clickable(enabled = check.url != null) { uriHandler.openWeb(check.url) }.heightIn(min = 48.dp),
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = check.run != null || check.url != null) {
+                                check.run?.let(onOpen) ?: uriHandler.openWeb(check.url)
+                            }.heightIn(min = 48.dp),
                         ) {
                             CheckMark(check.state)
                             Spacer(Modifier.width(10.dp))

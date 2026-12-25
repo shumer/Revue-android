@@ -169,6 +169,8 @@ suspend fun GitHubClient.releasePage(repository: String, page: Int): Page<Releas
 data class ReleaseFormState(
     /** The first hundred tags of the repository, newest first. */
     val tags: Loadable<List<String>> = Loadable.Idle,
+    /** The branches a new tag can be made from, the first hundred. Empty until they are known, or when they cannot be read. */
+    val branches: List<String> = emptyList(),
     override val isSending: Boolean = false,
     val error: Throwable? = null,
 ) : SendingState<ReleaseFormState> {
@@ -202,20 +204,30 @@ class ReleaseFormStore(
         current.update { it.copy(tags = tags) }
     }
 
+    suspend fun loadBranches() {
+        val branches = try {
+            client.branches(repository).map { it.name }
+        } catch (e: GitHubError) {
+            // Without the list the form offers no branch, and GitHub makes a new tag from the default one.
+            emptyList()
+        }
+        current.update { it.copy(branches = branches) }
+    }
+
     private suspend fun <Value> send(change: suspend () -> Value): Value? = current.send(change)
 
     fun clearError() = current.update { it.copy(error = null) }
 
     /** The notes GitHub writes, or null when the tag is not usable or GitHub refused. */
-    suspend fun generateNotes(tag: String, target: String, previousTag: String?): ReleaseNotes? {
+    suspend fun generateNotes(tag: String, target: String?, previousTag: String?): ReleaseNotes? {
         if (ReleaseRules.problem(tag) != null) return null
-        return send { client.generateReleaseNotes(repository, tag.trim(), target.takeIf { isNewTag(tag) }, previousTag) }
+        return send { client.generateReleaseNotes(repository, tag.trim(), target?.takeIf { isNewTag(tag) }, previousTag) }
     }
 
     /** Creates the release or saves the change. Null when it cannot be sent or GitHub refused. */
-    suspend fun save(tag: String, target: String, title: String, body: String, draft: Boolean, prerelease: Boolean): Release? {
+    suspend fun save(tag: String, target: String?, title: String, body: String, draft: Boolean, prerelease: Boolean): Release? {
         if (ReleaseRules.problem(tag) != null) return null
-        val release = ReleaseDraft(tag.trim(), target.takeIf { isNewTag(tag) }, title.trim(), body, draft, prerelease)
+        val release = ReleaseDraft(tag.trim(), target?.takeIf { isNewTag(tag) }, title.trim(), body, draft, prerelease)
         return send { if (editing != null) client.updateRelease(editing.id, release, repository) else client.createRelease(release, repository) }
     }
 }

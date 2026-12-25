@@ -67,3 +67,21 @@ object RelativeTime {
         }
     }
 }
+
+/** The size of a file in words. */
+object ByteSize {
+    /** "512 B", "1.5 KB", "20 MB": one decimal below ten, none above. */
+    fun describe(bytes: Long): String {
+        if (bytes < 1000) return "$bytes B"
+        var value = bytes / 1000.0
+        var unit = 0
+        while (value >= 999.5 && unit < UNITS.lastIndex) {
+            value /= 1000
+            unit += 1
+        }
+        val tenths = (value * 10 + 0.5).toLong()
+        return if (tenths < 100) "${tenths / 10}.${tenths % 10} ${UNITS[unit]}" else "${(value + 0.5).toLong()} ${UNITS[unit]}"
+    }
+
+    private val UNITS = listOf("KB", "MB", "GB")
+}
