@@ -109,7 +109,8 @@ private fun ApplicationScope.App(asked: AtomicReference<() -> Unit>) {
             when (asked) {
                 null -> false
                 Command.BACK -> backHandlers.back()
-                else -> commands[asked]?.let { it() } != null
+                // The screen in front first. A key it does not take is the one of the window: the list.
+                else -> asked.shortcut?.let(app.shortcuts::run) == true || commands[asked]?.let { it() } != null
             }
         },
     ) {

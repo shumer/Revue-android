@@ -1,9 +1,13 @@
 package com.shumer.revue.desktop
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.shumer.revue.Platform
 import com.shumer.revue.ReviewRequestNotifier
 import com.shumer.revue.TextFile
@@ -78,6 +82,17 @@ class WindowsPlatformUi(private val window: Frame, private val notifier: ReviewR
     override suspend fun saveFile(name: String): FileSink? {
         val file = choose("Save the file", FileDialog.SAVE, name) ?: return null
         return FileSink { bytes -> withContext(Dispatchers.IO) { file.writeBytes(bytes) } }
+    }
+
+    /** A mouse selects by dragging, so a comment in a diff starts from the number of the line. */
+    override val selectsText = true
+
+    /** A dialog in the middle of the window: a sheet as wide as the window would cover the lists next to the screen. */
+    @Composable
+    override fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+        Dialog(onDismissRequest = onDismiss) {
+            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) { content() }
+        }
     }
 
     /** Windows asks nothing before a notification, so the answer is what the notifier says. */

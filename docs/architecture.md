@@ -387,12 +387,16 @@ started with `./gradlew :desktopApp:run`.
   the sizes of `ui` are for a finger, and a mouse is finer.
 - **`WindowsPlatform`** is the `Platform` of Windows. The version comes in as the system property
   `revue.version`, which the build sets from `VERSION`.
-- **Keys** (`Shortcuts.kt`). `command` turns a key press into what it asks for: Escape, Alt and Left or
-  Control and `[` go back, Control and R or F5 read the list of the middle column again, Control and comma
-  open the settings. They are the keys of the Mac app with Control in place of Command, and the ones
-  Windows is used to. Going back asks `BackHandlers`; the rest is what the root registered for the
-  account on show. The keys that need a screen to act (send, the tabs, open on GitHub, find, reload of
-  the open screen) wait for a way into the screens of `ui`.
+- **Keys** (`Shortcuts.kt`). `command` turns a key press into what it asks for: the keys of the Mac app
+  with Control in place of Command, and the ones Windows is used to. Escape, Alt and Left or Control and
+  `[` go back through `BackHandlers`. Control and comma open the settings. The rest name a `Shortcut` of
+  `shared` and are offered to the screen in front first (`app.shortcuts.run`): Control and R or F5 to
+  read it again, Control, Shift and O to open it on GitHub, Control and F to find in a file or a log,
+  Control and 1 to 4 for its tabs. A reload no screen takes reads the list of the middle column again.
+  Control and Enter is not here: the fields of `ui` send themselves.
+- **Sheets and selection** (`WindowsPlatformUi`). `Sheet` draws a dialog in the middle of the window, closed
+  by Escape or a click beside it, where a phone slides a sheet up. `selectsText` is true, so the text of
+  a diff is selected with the mouse and a comment starts from the number of the line.
 - **One copy** (`SingleInstance`). The first copy listens on a port of this machine only and writes its
   number to `instance.port` in the folder of the app. A later start, by the shortcut while the window is
   hidden, knocks there: the first copy answers with a greeting and shows its window, and the later one

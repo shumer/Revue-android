@@ -27,8 +27,21 @@ class ShortcutsTest {
     }
 
     @Test
+    fun theKeysOfTheScreenInFront() {
+        assertEquals(Command.FIND, press(Key.F, ctrl = true))
+        assertEquals(Command.OPEN_ON_GITHUB, press(Key.O, ctrl = true, shift = true))
+        assertEquals(listOf(Command.TAB_1, Command.TAB_2, Command.TAB_3, Command.TAB_4), listOf(Key.One, Key.Two, Key.Three, Key.Four).map { press(it, ctrl = true) })
+    }
+
+    @Test
+    fun everyKeyOfAScreenNamesItsShortcutAndTheWindowsOwnNameNone() {
+        assertEquals(setOf(Command.BACK, Command.SETTINGS), Command.entries.filter { it.shortcut == null }.toSet())
+        assertEquals(com.shumer.revue.Shortcut.entries.toSet(), Command.entries.mapNotNull { it.shortcut }.toSet())
+    }
+
+    @Test
     fun aKeyWithoutItsModifierIsTyping() {
-        for (key in listOf(Key.DirectionLeft, Key.LeftBracket, Key.R, Key.Comma)) assertNull(press(key))
+        for (key in listOf(Key.DirectionLeft, Key.LeftBracket, Key.R, Key.Comma, Key.F, Key.O, Key.One, Key.Four)) assertNull(press(key))
     }
 
     @Test
@@ -40,6 +53,8 @@ class ShortcutsTest {
         assertNull(press(Key.F5, ctrl = true))
         assertNull(press(Key.Comma, alt = true))
         assertNull(press(Key.K, ctrl = true))
+        assertNull(press(Key.O, ctrl = true))
+        assertNull(press(Key.Five, ctrl = true))
         assertNull(press(Key.Escape, ctrl = true))
     }
 }
