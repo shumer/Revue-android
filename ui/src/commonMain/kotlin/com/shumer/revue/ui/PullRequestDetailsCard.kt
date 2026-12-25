@@ -201,7 +201,7 @@ private fun LabelsSheet(state: PullRequestState, act: Act, onDismiss: () -> Unit
     LaunchedEffect(Unit) { act { loadRepositoryLabels() } }
     val set = state.details.valueOrNull?.labels.orEmpty().map { it.name }.toSet()
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Labels", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.size(12.dp))
@@ -232,7 +232,7 @@ private fun MilestoneSheet(state: PullRequestState, act: Act, onDismiss: () -> U
     LaunchedEffect(Unit) { act { loadMilestones() } }
     val current = state.details.valueOrNull?.milestone
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Milestone", style = MaterialTheme.typography.titleMedium)
             when (val milestones = state.milestones) {

@@ -30,7 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -288,7 +287,7 @@ private fun tokenKindName(kind: TokenKind): String = when (kind) {
 /** The account switcher of a phone: the list of accounts in a sheet that closes once something is chosen. */
 @Composable
 fun AccountSheet(app: AppState, snapshot: AccountSnapshot, onDismiss: () -> Unit, onAddAccount: () -> Unit, onSettings: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         AccountList(
             app, snapshot,
             onPicked = onDismiss,

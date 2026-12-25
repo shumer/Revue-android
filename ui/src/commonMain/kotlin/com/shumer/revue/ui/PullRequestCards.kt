@@ -28,7 +28,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -235,7 +234,7 @@ fun PeopleSheet(
         onPick(login)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -419,7 +418,7 @@ private fun MergeSheet(state: PullRequestState, pullRequest: PullRequest, act: A
     var chosen by remember { mutableStateOf<MergeMethod?>(null) }
     val method = chosen?.takeIf { it in methods } ?: methods.first()
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Merge into ${pullRequest.base.ref}", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -456,7 +455,7 @@ fun ReviewSheet(state: PullRequestState, act: Act, onDismiss: () -> Unit) {
     val pending = state.pending.size
     val problem = ReviewRules.problem(event, summary, pending)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Review", style = MaterialTheme.typography.titleMedium)
             for (option in ReviewEvent.entries) {

@@ -73,6 +73,10 @@ On the screen, in `ui` (`PlatformUi.kt`), given to `RevueApp(app, ui, ...)` and 
   suspend until the person answered the platform's own dialog. `PickedFile` carries the name, the size
   when known, the content type and `read`, which loads the bytes only when asked. `FileSink.write(bytes)`
   writes to the place that was chosen.
+- `Sheet(onDismiss, content)`: something to choose or fill in over the screen (a review, a merge,
+  reviewers, labels, a milestone, the accounts). It has an implementation: the sheet a phone slides up from
+  the bottom. A platform with a wide window overrides it with a dialog. Every sheet of the app goes through
+  `Sheet` in `Common.kt`, which calls it; no screen names `ModalBottomSheet`.
 
 What a host does: make a `Platform`, make one `AppState` from it, and call `RevueApp` inside its window
 or activity. `RevueApp` applies the theme and the settings and shows `AppRoot`, the stack of screens of a

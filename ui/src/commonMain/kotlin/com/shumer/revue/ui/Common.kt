@@ -123,6 +123,12 @@ fun NextPage(error: Throwable?, itemCount: Int, onLoadMore: () -> Unit) {
     }
 }
 
+/** A sheet of the app, drawn the way the platform draws one. Every sheet goes through here. */
+@Composable
+fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    LocalPlatformUi.current.Sheet(onDismiss, content)
+}
+
 /** False for a screen that is kept under the one on top: it stays as it was, but does not take Back. */
 val LocalScreenActive = compositionLocalOf { true }
 

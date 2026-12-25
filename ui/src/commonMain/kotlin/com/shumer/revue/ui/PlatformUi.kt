@@ -2,6 +2,8 @@ package com.shumer.revue.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 
 /** A file the person chose on the device. Its bytes are read only when asked for: it may be too large to take. */
 class PickedFile(
@@ -38,6 +40,17 @@ interface PlatformUi {
      * allowed yet. Returns whether notifications are allowed afterwards.
      */
     suspend fun askForNotifications(): Boolean
+
+    /**
+     * Something to choose or fill in, shown over the screen until it is dismissed: a review, a merge, the
+     * labels. A phone slides it up from the bottom, which is what this does. A platform with a wide window
+     * overrides it, because a sheet as wide as the window covers everything next to the screen it belongs to.
+     */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+        ModalBottomSheet(onDismissRequest = onDismiss) { content() }
+    }
 }
 
 val LocalPlatformUi = staticCompositionLocalOf<PlatformUi> { error("No PlatformUi was provided above the screens.") }
