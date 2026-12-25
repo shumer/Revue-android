@@ -161,7 +161,9 @@ Opened by a tap on a row. One column, read from top to bottom:
   running checks are read again every 15 seconds. A tap on a check opens it (see Check).
 - **Merge**: what stands in the way in words ("Merging is blocked", "This pull request is a draft", ...),
   then "Merge..." with the methods the repository allows (the button names the method, and that tap is the
-  confirmation), "Convert to draft" or "Ready for review", "Close pull request" (asks first) or "Reopen pull
+  confirmation). When merging is blocked the button says "Merge anyway..." and a line under it says that
+  GitHub will refuse unless you may bypass the branch rules: someone who may can still merge, and the app
+  cannot tell whether that is you. Then "Convert to draft" or "Ready for review", "Close pull request" (asks first) or "Reopen pull
   request", and after a merge "Delete branch" (asks first).
 - **Details**, folded under the merge block and read when opened. Every change is sent at once:
   - **Assignees**: who is assigned; "Assign yourself" when nobody is; "Edit" lists the people who can be
@@ -180,7 +182,7 @@ Opened by a tap on a row. One column, read from top to bottom:
     "Lock conversation..." (asks first) and "Unlock conversation".
 - **Mentions**: typing "@" in a comment field (the conversation, a reply, a comment on a line) lists the
   people it can name right above the field: the author, the reviewers and everyone who wrote in the
-  conversation first, then the first 100 people of the repository. Typing narrows the list, a tap puts the
+  conversation first, then the first 100 people of the repository. You are not in the list yourself. Typing narrows the list, a tap puts the
   login in. Any other login can still be typed by hand.
 - **Comment and review**: a box for a comment at the bottom, and "Review..." for a review with a summary:
   comment, approve or request changes. Requesting changes needs a summary; a comment review needs a summary

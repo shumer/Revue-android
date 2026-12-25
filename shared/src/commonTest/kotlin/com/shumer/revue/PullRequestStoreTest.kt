@@ -56,8 +56,8 @@ class PullRequestStoreTest {
         return StubTransport.sequences(*(base + changed.toMap()).toList().toTypedArray())
     }
 
-    private fun store(transport: StubTransport, repository: String = "octo/revue") =
-        PullRequestStore(PullRequestRef(repository, 7), GitHubClient(token = "t", transport = transport))
+    private fun store(transport: StubTransport, repository: String = "octo/revue", viewer: String = "viewer") =
+        PullRequestStore(PullRequestRef(repository, 7), GitHubClient(token = "t", transport = transport), viewer)
 
     @Test
     fun timelineMergesByDateAndDropsWhatIsNotConversation() = runTest {
@@ -214,6 +214,13 @@ class PullRequestStoreTest {
         assertEquals(MergeStanding.CONFLICTS, MergeStanding.of(false, "dirty"))
         assertEquals(MergeStanding.READY, MergeStanding.of(true, "clean"))
         assertEquals(MergeStanding.BLOCKED, MergeStanding.of(true, "blocked"))
+        // Only a blocked pull request changes what the button says; it can still be merged by someone who may bypass the rules.
+        assertEquals("Merge anyway...", MergeStanding.BLOCKED.mergeLabel)
+        assertEquals("GitHub will refuse unless you may bypass the branch rules.", MergeStanding.BLOCKED.mergeNote)
+        for (other in MergeStanding.entries - MergeStanding.BLOCKED) {
+            assertEquals("Merge...", other.mergeLabel, other.name)
+            assertNull(other.mergeNote, other.name)
+        }
         assertEquals(MergeStanding.BEHIND, MergeStanding.of(true, "behind"))
         assertEquals(MergeStanding.UNSTABLE, MergeStanding.of(true, "unstable"))
         assertEquals(MergeStanding.NO_CONFLICTS, MergeStanding.of(true, "has_hooks"))
@@ -696,5 +703,23 @@ class PullRequestStoreTest {
         assertEquals(listOf("octo", "ann", "bob"), store.state.value.mentionPeople.map { it.login })
         store.loadReviewerCandidates()
         assertEquals(listOf("octo", "ann", "bob", "zed"), store.state.value.mentionPeople.map { it.login })
+    }
+
+    @Test
+    fun mentionsLeaveOutTheOneWhoIsWriting() = runTest {
+        fun transport() = replies(
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson(""", "requested_reviewers": [{"login": "ann"}]"""))),
+            "/repos/octo/revue/issues/7/comments" to listOf(Reply(body = """[{"id": 1, "user": {"login": "bob"}, "body": "Hi", "created_at": "2026-12-01T11:00:00Z", "html_url": "https://github.com/c/1"}]""")),
+            "/repos/octo/revue/assignees" to listOf(Reply(body = """[{"login": "Bob"}, {"login": "zed"}]""")),
+        )
+        // The account's login is compared without case, in the pull request and in the repository alike.
+        val commenter = store(transport(), viewer = "BOB")
+        commenter.load()
+        commenter.loadReviewerCandidates()
+        assertEquals(listOf("octo", "ann", "zed"), commenter.state.value.mentionPeople.map { it.login })
+        // The author writing in their own pull request is not offered either.
+        val author = store(transport(), viewer = "octo")
+        author.load()
+        assertEquals(listOf("ann", "bob"), author.state.value.mentionPeople.map { it.login })
     }
 }

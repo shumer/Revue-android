@@ -23,6 +23,8 @@ data class Conversation(
 
 /** Everything the pull request screen shows. The parts load and fail on their own. */
 data class PullRequestState(
+    /** Login of the account the screen is open under. Nobody mentions themself, so it is left out of the suggestions. */
+    val viewer: String? = null,
     val pullRequest: Loadable<PullRequest> = Loadable.Idle,
     val conversation: Loadable<Conversation> = Loadable.Idle,
     val threads: Loadable<List<ReviewThread>> = Loadable.Idle,
@@ -77,7 +79,7 @@ data class PullRequestState(
         val pull = pullRequest.valueOrNull
         val inPullRequest = listOfNotNull(pull?.user) + pull?.requestedReviewers.orEmpty() +
             timeline.orEmpty().mapNotNull { (it as? TimelineItem.Entry)?.entry?.author }
-        Mention.people(inPullRequest, reviewerCandidates.valueOrNull.orEmpty(), except = null)
+        Mention.people(inPullRequest, reviewerCandidates.valueOrNull.orEmpty(), except = viewer)
     }
 
     /** The newest review Copilot left in the conversation, to scroll to. Null when it has left none. */
@@ -150,8 +152,8 @@ private val withoutCopilot = mutableSetOf<String>()
  * One pull request: reading it, and every change the screen can make to it.
  * Not thread-safe: like every store, it is used from the main thread only.
  */
-class PullRequestStore(val ref: PullRequestRef, private val client: GitHubClient) {
-    private val current = MutableStateFlow(PullRequestState())
+class PullRequestStore(val ref: PullRequestRef, private val client: GitHubClient, viewer: String) {
+    private val current = MutableStateFlow(PullRequestState(viewer = viewer))
     val state: StateFlow<PullRequestState> = current.asStateFlow()
 
     /** The changed files, a page at a time. The list can be thousands long, so it is never read whole. */

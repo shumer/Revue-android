@@ -358,8 +358,9 @@ fun MergeSection(state: PullRequestState, pullRequest: PullRequest, store: PullR
     ) {
         when (pullRequest.status) {
             PullRequestStatus.OPEN, PullRequestStatus.DRAFT -> {
-                val standing = state.mergeStanding ?: MergeStanding.CHECKING
                 val isDraft = pullRequest.status == PullRequestStatus.DRAFT
+                // A draft cannot be merged whatever GitHub says about its branch, so it is not "blocked" here.
+                val standing = (state.mergeStanding ?: MergeStanding.CHECKING).let { if (isDraft && it == MergeStanding.BLOCKED) MergeStanding.CHECKING else it }
                 Text(if (isDraft) "This pull request is a draft" else standing.title, style = MaterialTheme.typography.titleSmall)
                 Text(
                     if (isDraft) "Mark it ready for review to merge it." else standing.reason,
@@ -369,10 +370,11 @@ fun MergeSection(state: PullRequestState, pullRequest: PullRequest, store: PullR
                 val canMerge = !isDraft && standing != MergeStanding.CONFLICTS && !state.isSending
                 // Filled only when GitHub reports the pull request as ready.
                 if (standing == MergeStanding.READY && !isDraft) {
-                    Button(onClick = { merging = true }, enabled = canMerge, modifier = wide) { Text("Merge...") }
+                    Button(onClick = { merging = true }, enabled = canMerge, modifier = wide) { Text(standing.mergeLabel) }
                 } else {
-                    OutlinedButton(onClick = { merging = true }, enabled = canMerge, modifier = wide) { Text("Merge...") }
+                    OutlinedButton(onClick = { merging = true }, enabled = canMerge, modifier = wide) { Text(standing.mergeLabel) }
                 }
+                standing.mergeNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 // Draft and ready need the node id, which GitHub may leave out.
                 if (pullRequest.nodeId != null) {
                     OutlinedButton(onClick = { act { setDraft(!isDraft) } }, enabled = !state.isSending, modifier = wide) {

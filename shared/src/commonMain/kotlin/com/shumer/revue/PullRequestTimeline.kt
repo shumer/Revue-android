@@ -132,6 +132,15 @@ enum class MergeStanding(val title: String, val reason: String) {
     UNSTABLE("Checks are failing or still running", "The branch has no conflicts, so it can still be merged."),
     NO_CONFLICTS("No conflicts with the base branch", "GitHub decides whether the merge goes through.");
 
+    /**
+     * What the merge button says. A blocked pull request can still be merged by someone who may bypass the
+     * branch rules, and the app cannot tell whether that is the person, so the button stays and says so.
+     */
+    val mergeLabel: String get() = if (this == BLOCKED) "Merge anyway..." else "Merge..."
+
+    /** What stands next to the merge button, when it needs a word. */
+    val mergeNote: String? get() = if (this == BLOCKED) "GitHub will refuse unless you may bypass the branch rules." else null
+
     companion object {
         /** `mergeable` and `mergeable_state` of a pull request as GitHub sends them. */
         fun of(mergeable: Boolean?, state: String?): MergeStanding = when {

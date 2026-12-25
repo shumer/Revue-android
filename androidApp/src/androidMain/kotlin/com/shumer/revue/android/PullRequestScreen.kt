@@ -92,7 +92,7 @@ private sealed interface Showing {
 @Composable
 fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBack: () -> Unit, onOpenCommit: (CommitRef) -> Unit, onOpenCheck: (Check.Run) -> Unit) {
     // The client needs the token of the account, and reading it can fail.
-    val created = remember(ref, account.id) { runCatching { PullRequestStore(ref, app.accounts.client(account)) } }
+    val created = remember(ref, account.id) { runCatching { PullRequestStore(ref, app.accounts.client(account), viewer = account.login) } }
     val store = created.getOrNull()
     val state by (store?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(PullRequestState()) }).collectAsState()
     val act: Act = { change -> store?.let { app.scope.launch { it.change() } } }
