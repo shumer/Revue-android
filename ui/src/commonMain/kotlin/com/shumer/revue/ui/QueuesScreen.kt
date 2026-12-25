@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.contentDescription
@@ -157,6 +158,7 @@ fun QueueList(
     listState: LazyListState,
     onOpen: (PullRequestRef) -> Unit,
     modifier: Modifier = Modifier,
+    selected: PullRequestRef? = null,
 ) {
     val state by store.state.collectAsState()
     val now = remember(state.items) { Clock.System.now() }
@@ -179,7 +181,7 @@ fun QueueList(
                 onLoadMore = { app.scope.launch { store.loadMore() } },
                 empty = { EmptyQueue(queue, Modifier.fillParentMaxSize()) },
             ) { item ->
-                PullRequestRow(item, now, onClick = { onOpen(item.ref) })
+                PullRequestRow(item, now, selected = item.ref == selected, onClick = { onOpen(item.ref) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -205,10 +207,12 @@ private fun EmptyQueue(queue: PullRequestQueue, modifier: Modifier = Modifier) {
 
 /** One pull request of a list: what it is, where, by whom, how it stands, and when it last changed. */
 @Composable
-fun PullRequestRow(item: PullRequestSummary, now: Instant, showRepository: Boolean = true, onClick: () -> Unit) {
+fun PullRequestRow(item: PullRequestSummary, now: Instant, showRepository: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // The row whose pull request is open next to the list. A phone shows one or the other, so it marks none.
+            .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {

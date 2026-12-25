@@ -41,7 +41,16 @@ Outside the screen, in `shared` (`Platform.kt`), given to `AppState(platform)`:
 A screen of a phone is its content inside a bar. A wide window lays the same content out in columns, so
 the content can be taken without the phone's part, and there is one function for both:
 
-- `QueueList` is one queue and `RepositoriesList` the repositories, without the bar and the tabs of
+- `RevueApp` takes the root as a slot, `root`, with the phone's `AppRoot` by default. The theme and the
+  settings that reach every screen are set once, around whatever root the host gives.
+- `ScreenStack(app, account, stack, onStack)` draws the screens opened on top of a list, a list of
+  `Screen`, the last one shown and the others kept composed. `AppRoot` draws it over the queues; a wide
+  window draws it in a column. Which screen opens which is written there once.
+- `BackgroundWork(app)` is what the app does by itself while it is open: the look at the review queues,
+  the look for a newer release, the background schedule and the question about notifications. Every root
+  calls it once.
+- `QueueList` is one queue (with `selected`, the pull request open next to it, which a phone never has)
+  and `RepositoriesList` the repositories, without the bar and the tabs of
   `QueuesScreen`. `UpdateNotice` and the count in `app.reviewRequests.waiting` are what the bar adds.
 - `AccountList` is the accounts, without the sheet `AccountSheet` puts them in.
 - `SettingsContent` is the settings, without the bar of `SettingsScreen`.
