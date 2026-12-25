@@ -1,5 +1,12 @@
 package com.shumer.revue.android
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.key
+import com.shumer.revue.CommitRef
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -47,36 +54,81 @@ class MainActivity : ComponentActivity() {
 private sealed interface Screen {
     data object AddAccount : Screen
     data class PullRequest(val ref: PullRequestRef) : Screen
+    data class Repository(val fullName: String) : Screen
+    data class Commit(val ref: CommitRef) : Screen
+    data class NewPullRequest(val repository: String) : Screen
 }
 
 @Composable
 private fun AppRoot(app: AppState) {
     val snapshot by app.accounts.state.collectAsState()
     var stack by remember { mutableStateOf(emptyList<Screen>()) }
-    var queue by remember { mutableStateOf(PullRequestQueue.REVIEW_REQUESTED) }
+    var tab by remember { mutableStateOf(HomeTab.REVIEW) }
     val account = snapshot.selected
     // Kept here, above the screens, so a list is where it was after a look at a pull request.
     val listStates = remember(account?.id) { PullRequestQueue.entries.associateWith { LazyListState() } }
 
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
 
-    val top = stack.lastOrNull()
-    when {
-        account == null || top is Screen.AddAccount -> AddAccountScreen(
-            app = app,
-            onBack = if (account != null) ({ stack = stack.dropLast(1) }) else null,
-            onSaved = { stack = emptyList() },
-        )
-        top is Screen.PullRequest -> PullRequestScreen(app, account, top.ref, onBack = { stack = stack.dropLast(1) })
-        else -> QueuesScreen(
-            app = app,
-            snapshot = snapshot,
-            account = account,
-            queue = queue,
-            onQueue = { queue = it },
-            listStates = listStates,
-            onOpen = { stack = stack + Screen.PullRequest(it) },
-            onAddAccount = { stack = stack + Screen.AddAccount },
-        )
+    if (account == null) {
+        AddAccountScreen(app, onBack = null, onSaved = { stack = emptyList() })
+        return
+    }
+    // Every screen of the stack stays composed and only the one on top is shown, so going back finds a
+    // screen as it was left: its scroll position, its loaded data, a review being written.
+    key(account.id) {
+        Box(Modifier.fillMaxSize()) {
+            Layer(visible = stack.isEmpty()) {
+                QueuesScreen(
+                    app = app,
+                    snapshot = snapshot,
+                    account = account,
+                    tab = tab,
+                    onTab = { tab = it },
+                    listStates = listStates,
+                    onOpen = { stack = stack + Screen.PullRequest(it) },
+                    onOpenRepository = { stack = stack + Screen.Repository(it) },
+                    onAddAccount = { stack = stack + Screen.AddAccount },
+                )
+            }
+            stack.forEachIndexed { index, screen ->
+                key(index, screen) {
+                    Layer(visible = index == stack.lastIndex) {
+                        val back = { stack = stack.take(index) }
+                        when (screen) {
+                            Screen.AddAccount -> AddAccountScreen(app, onBack = back, onSaved = { stack = emptyList() })
+                            is Screen.PullRequest -> PullRequestScreen(app, account, screen.ref, onBack = back, onOpenCommit = { stack = stack + Screen.Commit(it) })
+                            is Screen.Repository -> RepositoryScreen(
+                                app, account, screen.fullName,
+                                onBack = back,
+                                onOpenCommit = { stack = stack + Screen.Commit(it) },
+                                onOpenPullRequest = { stack = stack + Screen.PullRequest(it) },
+                                onNewPullRequest = { stack = stack + Screen.NewPullRequest(screen.fullName) },
+                            )
+                            is Screen.Commit -> CommitScreen(app, account, screen.ref, onBack = back)
+                            is Screen.NewPullRequest -> NewPullRequestScreen(
+                                app, account, screen.repository,
+                                onBack = back,
+                                // The form gives way to the pull request it made.
+                                onCreated = { stack = stack.take(index) + Screen.PullRequest(it) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A screen of the stack. A hidden one is measured but not placed: it draws nothing and takes no touches. */
+@Composable
+private fun Layer(visible: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalScreenActive provides visible) {
+        Box(
+            Modifier.fillMaxSize().layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) { if (visible) placeable.place(0, 0) }
+            },
+        ) { content() }
     }
 }

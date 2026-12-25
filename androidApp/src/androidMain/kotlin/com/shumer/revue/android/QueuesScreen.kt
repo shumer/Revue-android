@@ -1,5 +1,6 @@
 package com.shumer.revue.android
 
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,15 +70,23 @@ import kotlin.time.Instant
 import kotlinx.coroutines.launch
 
 /** The first screen: the two queues of the account in use, one at a time, switched at the bottom. */
+/** What the bar at the bottom of the first screen switches between. */
+enum class HomeTab(val title: String, val label: String, val icon: ImageVector, val queue: PullRequestQueue?) {
+    REVIEW(PullRequestQueue.REVIEW_REQUESTED.title, "Review", Icons.Default.Notifications, PullRequestQueue.REVIEW_REQUESTED),
+    MINE(PullRequestQueue.AUTHORED.title, "Mine", Icons.Default.Person, PullRequestQueue.AUTHORED),
+    REPOSITORIES("Repositories", "Repositories", Icons.AutoMirrored.Filled.List, null),
+}
+
 @Composable
 fun QueuesScreen(
     app: AppState,
     snapshot: AccountSnapshot,
     account: Account,
-    queue: PullRequestQueue,
-    onQueue: (PullRequestQueue) -> Unit,
+    tab: HomeTab,
+    onTab: (HomeTab) -> Unit,
     listStates: Map<PullRequestQueue, LazyListState>,
     onOpen: (PullRequestRef) -> Unit,
+    onOpenRepository: (String) -> Unit,
     onAddAccount: () -> Unit,
 ) {
     var showAccounts by remember { mutableStateOf(false) }
@@ -85,7 +94,7 @@ fun QueuesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(queue.title) },
+                title = { Text(tab.title) },
                 actions = {
                     // The avatar, not the login: a long login does not fit next to the title. The name is in the list it opens.
                     IconButton(
@@ -97,27 +106,30 @@ fun QueuesScreen(
         },
         bottomBar = {
             NavigationBar {
-                for (item in PullRequestQueue.entries) {
+                for (item in HomeTab.entries) {
                     NavigationBarItem(
-                        selected = item == queue,
-                        onClick = { onQueue(item) },
-                        icon = {
-                            Icon(if (item == PullRequestQueue.REVIEW_REQUESTED) Icons.Default.Notifications else Icons.Default.Person, contentDescription = null)
-                        },
-                        label = { Text(item.title) },
+                        selected = item == tab,
+                        onClick = { onTab(item) },
+                        icon = { Icon(item.icon, contentDescription = null) },
+                        label = { Text(item.label) },
                     )
                 }
             }
         },
     ) { padding ->
-        QueueList(
-            app = app,
-            store = app.queue(account, queue),
-            queue = queue,
-            listState = listStates.getValue(queue),
-            onOpen = onOpen,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        )
+        val queue = tab.queue
+        if (queue == null) {
+            RepositoriesList(app, account, onOpenRepository, onOpen, Modifier.fillMaxSize().padding(padding))
+        } else {
+            QueueList(
+                app = app,
+                store = app.queue(account, queue),
+                queue = queue,
+                listState = listStates.getValue(queue),
+                onOpen = onOpen,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            )
+        }
     }
 
     if (showAccounts) {
@@ -151,34 +163,16 @@ private fun QueueList(
     ) {
         // Always a scrolling list, also when there is only a message in it: the pull gesture needs one.
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            when (val first = state.first) {
-                Loadable.Idle, Loadable.Loading -> item {
-                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                }
-                is Loadable.Failed -> item {
-                    MessageState(
-                        title = "Could not load the list",
-                        text = ErrorText.describe(first.error),
-                        action = "Try again",
-                        onAction = { app.scope.launch { store.reload() } },
-                        modifier = Modifier.fillParentMaxSize(),
-                    )
-                }
-                is Loadable.Loaded -> {
-                    state.reloadError?.let { error ->
-                        item { ErrorNotice("Not refreshed. ${ErrorText.describe(error)}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                    }
-                    if (state.items.isEmpty()) {
-                        item { EmptyQueue(queue, Modifier.fillParentMaxSize()) }
-                    }
-                    items(state.items, key = { "${it.ref.repository}#${it.ref.number}" }) { item ->
-                        PullRequestRow(item, now, onClick = { onOpen(item.ref) })
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                    if (state.hasNext) {
-                        item { NextPage(state.moreError, state.items.size) { app.scope.launch { store.loadMore() } } }
-                    }
-                }
+            pagedItems(
+                state = state,
+                key = { "${it.ref.repository}#${it.ref.number}" },
+                failure = "Could not load the list",
+                onReload = { app.scope.launch { store.reload() } },
+                onLoadMore = { app.scope.launch { store.loadMore() } },
+                empty = { EmptyQueue(queue, Modifier.fillParentMaxSize()) },
+            ) { item ->
+                PullRequestRow(item, now, onClick = { onOpen(item.ref) })
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -203,7 +197,7 @@ private fun EmptyQueue(queue: PullRequestQueue, modifier: Modifier = Modifier) {
 
 /** One pull request of a list: what it is, where, by whom, how it stands, and when it last changed. */
 @Composable
-private fun PullRequestRow(item: PullRequestSummary, now: Instant, onClick: () -> Unit) {
+fun PullRequestRow(item: PullRequestSummary, now: Instant, showRepository: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -215,7 +209,7 @@ private fun PullRequestRow(item: PullRequestSummary, now: Instant, onClick: () -
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull("${item.ref.repository} #${item.ref.number}", item.author?.login).joinToString(" · "),
+                listOfNotNull(if (showRepository) "${item.ref.repository} #${item.ref.number}" else "#${item.ref.number}", item.author?.login).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 // Two lines, so a long repository name does not cut the number and the author off.

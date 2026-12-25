@@ -58,6 +58,7 @@ import com.shumer.revue.Polling
 import com.shumer.revue.PullRequest
 import com.shumer.revue.PullRequestBody
 import com.shumer.revue.PullRequestRef
+import com.shumer.revue.CommitRef
 import com.shumer.revue.PagedState
 import com.shumer.revue.PullRequestState
 import com.shumer.revue.ReviewFile
@@ -87,7 +88,7 @@ private sealed interface Showing {
 
 /** A pull request in full: what it is, who reviews it, the conversation with its threads, the checks, and merging. */
 @Composable
-fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBack: () -> Unit) {
+fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBack: () -> Unit, onOpenCommit: (CommitRef) -> Unit) {
     // The client needs the token of the account, and reading it can fail.
     val created = remember(ref, account.id) { runCatching { PullRequestStore(ref, app.accounts.client(account)) } }
     val store = created.getOrNull()
@@ -113,7 +114,7 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
             Showing.Conversation -> if (state.pending.isEmpty()) onBack() else leaving = true
         }
     }
-    BackHandler { back() }
+    ScreenBackHandler { back() }
 
     LaunchedEffect(store) {
         act { load() }
@@ -215,7 +216,7 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
                     )
                     else -> PullRequestContent(
                         state, pullRequest, store, act, threadActions, conversationList,
-                        onFiles = { showing = Showing.Files }, onReview = { reviewing = true }, modifier = body.imePadding(),
+                        onFiles = { showing = Showing.Files }, onReview = { reviewing = true }, onOpenCommit = onOpenCommit, modifier = body.imePadding(),
                     )
                 }
             }
@@ -254,6 +255,7 @@ private fun PullRequestContent(
     listState: LazyListState,
     onFiles: () -> Unit,
     onReview: () -> Unit,
+    onOpenCommit: (CommitRef) -> Unit,
     modifier: Modifier,
 ) {
     val scroll = rememberCoroutineScope()
@@ -311,7 +313,7 @@ private fun PullRequestContent(
                 items(timeline.orEmpty(), key = { it.id }) { item ->
                     when (item) {
                         is TimelineItem.Entry -> EntryCard(item.entry, item.entry.reviewId?.let { state.threads(it) }.orEmpty(), now, threadActions)
-                        is TimelineItem.Commits -> CommitsBlock(item.commits)
+                        is TimelineItem.Commits -> CommitsBlock(item.commits) { onOpenCommit(CommitRef(store.ref.repository, it)) }
                         is TimelineItem.Event -> EventLine(item.event, now)
                     }
                 }

@@ -37,10 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import com.shumer.revue.DiffAnchor
 import com.shumer.revue.DiffLine
 import com.shumer.revue.ErrorText
@@ -69,36 +68,26 @@ fun FilesList(
     LaunchedEffect(Unit) { if (files.first is Loadable.Idle) onReload() }
 
     LazyColumn(state = listState, modifier = modifier) {
-        when (val first = files.first) {
-            Loadable.Idle, Loadable.Loading -> item {
-                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        if (total != null && files.items.isNotEmpty() && files.hasNext) {
+            item {
+                Text(
+                    "${files.items.size} of $total files",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
-            is Loadable.Failed -> item {
-                MessageState("Could not load the files", ErrorText.describe(first.error), Modifier.fillParentMaxSize(), action = "Try again", onAction = onReload)
-            }
-            is Loadable.Loaded -> {
-                files.reloadError?.let { error ->
-                    item { ErrorNotice("Not refreshed. ${ErrorText.describe(error)}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                }
-                if (files.items.isEmpty()) {
-                    item { MessageState("No files", "This pull request changes no files.", Modifier.fillParentMaxSize()) }
-                }
-                if (total != null && files.items.isNotEmpty() && files.hasNext) {
-                    item {
-                        Text(
-                            "${files.items.size} of $total files",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-                items(files.items, key = { it.path }) { file ->
-                    FileRow(file, state.openThreadCount(file.path), state.pending.count { it.path == file.path }, onClick = { onOpen(file) })
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-                if (files.hasNext) item { NextPage(files.moreError, files.items.size, onLoadMore) }
-            }
+        }
+        pagedItems(
+            state = files,
+            key = { it.path },
+            failure = "Could not load the files",
+            onReload = onReload,
+            onLoadMore = onLoadMore,
+            empty = { MessageState("No files", "This pull request changes no files.", Modifier.fillParentMaxSize()) },
+        ) { file ->
+            FileRow(file, state.openThreadCount(file.path), state.pending.count { it.path == file.path }, onClick = { onOpen(file) })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -113,7 +102,7 @@ private fun statusText(file: ReviewFile): String? = when (file.file.status) {
 }
 
 @Composable
-private fun FileRow(file: ReviewFile, openThreads: Int, pending: Int, onClick: () -> Unit) {
+fun FileRow(file: ReviewFile, openThreads: Int = 0, pending: Int = 0, onClick: () -> Unit) {
     val colors = LocalStateColors.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -152,7 +141,8 @@ fun FileDiff(
     state: PullRequestState,
     now: Instant,
     actions: ThreadActions,
-    onAddPending: (text: String, anchor: DiffAnchor) -> Unit,
+    /** Null for a diff that takes no comments, such as the diff of a commit. */
+    onAddPending: ((text: String, anchor: DiffAnchor) -> Unit)?,
     onRemovePending: (Uuid) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -168,10 +158,10 @@ fun FileDiff(
                 }
                 statusText(file)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(
-                    if (file.lines.isEmpty()) {
-                        "GitHub sends no diff for this file: it is binary, only renamed, or too large."
-                    } else {
-                        "Tap a line to comment on it. The comment waits for the review."
+                    when {
+                        file.lines.isEmpty() -> "GitHub sends no diff for this file: it is binary, only renamed, or too large."
+                        onAddPending != null -> "Tap a line to comment on it. The comment waits for the review."
+                        else -> "+${file.file.additions} -${file.file.deletions}"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,7 +172,7 @@ fun FileDiff(
             val line = file.lines[index]
             val anchor = line.anchor
             Column {
-                CodeLine(line, selected = anchor != null && anchor == composing, onClick = anchor?.let { { composing = it } })
+                CodeLine(line, selected = anchor != null && anchor == composing, onClick = anchor?.takeIf { onAddPending != null }?.let { { composing = it } })
                 if (anchor != null) {
                     val threads = state.threads(anchor, file.path)
                     val pending = state.pending(anchor, file.path)
@@ -200,7 +190,7 @@ fun FileDiff(
                                     text = draft,
                                     onText = { draft = it },
                                     onAdd = {
-                                        onAddPending(draft, anchor)
+                                        onAddPending?.invoke(draft, anchor)
                                         draft = ""
                                         composing = null
                                     },
@@ -225,9 +215,6 @@ fun FileDiff(
         }
     }
 }
-
-/** How wide one character of the code font is, in ems. It places the rest of a wrapped line under its code. */
-private const val CHARACTER_WIDTH = 0.6f
 
 @Composable
 private fun CodeLine(line: DiffLine, selected: Boolean, onClick: (() -> Unit)?) {
@@ -266,11 +253,7 @@ private fun CodeLine(line: DiffLine, selected: Boolean, onClick: (() -> Unit)?) 
             modifier = Modifier.width(44.dp),
         )
         Text(mark, style = code, textAlign = TextAlign.Center, modifier = Modifier.width(20.dp))
-        Text(
-            line.text,
-            style = code.copy(textIndent = TextIndent(restLine = (line.indentation * CHARACTER_WIDTH).em)),
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-        )
+        CodeText(AnnotatedString(line.text), line.indentation, Modifier.weight(1f).padding(end = 8.dp))
     }
 }
 

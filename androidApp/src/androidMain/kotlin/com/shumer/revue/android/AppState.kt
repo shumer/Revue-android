@@ -1,5 +1,7 @@
 package com.shumer.revue.android
 
+import com.shumer.revue.PreferencesFile
+import com.shumer.revue.RepositoryListStore
 import android.content.Context
 import com.shumer.revue.Account
 import com.shumer.revue.AccountStore
@@ -32,6 +34,13 @@ class AppState(context: Context) {
         makeClient = { baseUrl, token -> GitHubClient(baseUrl, token, transport) },
     )
 
+    private val preferences = PreferencesFile(PrivateFile(File(context.filesDir, "preferences.json")))
+    private val repositoryLists = mutableMapOf<String, RepositoryListStore>()
+
+    /** The repositories of an account. Kept, so the list is where it was. Throws when the token cannot be read. */
+    fun repositories(account: Account): RepositoryListStore =
+        repositoryLists.getOrPut(account.id) { RepositoryListStore(account, accounts.client(account), preferences) }
+
     private val queues = mutableMapOf<Pair<String, PullRequestQueue>, PagedStore<PullRequestSummary>>()
 
     /** The list of one queue of one account. Kept, so coming back to it shows the rows at once. */
@@ -48,6 +57,7 @@ class AppState(context: Context) {
 
     fun remove(account: Account) {
         accounts.remove(account.id)
+        preferences.forget(account.id)
         forgetQueues(account.id)
     }
 
@@ -55,5 +65,6 @@ class AppState(context: Context) {
 
     private fun forgetQueues(accountId: String) {
         queues.keys.removeAll { it.first == accountId }
+        repositoryLists.remove(accountId)
     }
 }

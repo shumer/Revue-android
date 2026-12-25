@@ -15,6 +15,12 @@ import kotlinx.serialization.SerializationException
 class TextsTest {
     private val now = Instant.parse("2026-12-24T12:00:00Z")
 
+    @Test
+    fun aDateIsPlacedByMonthAndYear() {
+        assertEquals("Dec 2026", RelativeTime.monthYear(Instant.parse("2026-12-31T23:59:59Z")))
+        assertEquals("Jan 2025", RelativeTime.monthYear(Instant.parse("2025-01-01T00:00:00Z")))
+    }
+
     private fun ago(duration: Duration) = RelativeTime.describe(now - duration, now)
 
     @Test

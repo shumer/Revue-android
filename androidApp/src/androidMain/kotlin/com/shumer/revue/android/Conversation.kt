@@ -91,10 +91,9 @@ fun EntryCard(entry: TimelineEntry, threads: List<ReviewThread>, now: Instant, a
     }
 }
 
-/** Commits pushed one after another. Each opens on GitHub. */
+/** Commits pushed one after another. Each opens its commit. */
 @Composable
-fun CommitsBlock(commits: List<CommitSummary>) {
-    val uriHandler = LocalUriHandler.current
+fun CommitsBlock(commits: List<CommitSummary>, onOpen: (sha: String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Text(
             if (commits.size == 1) "1 commit" else "${commits.size} commits",
@@ -104,7 +103,7 @@ fun CommitsBlock(commits: List<CommitSummary>) {
         for (commit in commits) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable { uriHandler.openWeb(commit.htmlUrl) }.padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onOpen(commit.sha) }.padding(vertical = 8.dp),
             ) {
                 Text(commit.sha.take(7), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))

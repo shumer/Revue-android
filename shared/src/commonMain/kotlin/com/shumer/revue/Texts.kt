@@ -46,6 +46,14 @@ object ErrorText {
 
 /** How long ago something changed, short enough for the edge of a list row: "now", "5m", "3h", "2d", "6w", "1y". */
 object RelativeTime {
+    private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+    /** "Dec 2026", in UTC: enough to place a change in time without a calendar library. */
+    fun monthYear(instant: Instant): String {
+        val (year, month) = instant.toString().split("-")
+        return "${months[month.toInt() - 1]} $year"
+    }
+
     fun describe(then: Instant, now: Instant): String {
         val elapsed = now - then
         return when {

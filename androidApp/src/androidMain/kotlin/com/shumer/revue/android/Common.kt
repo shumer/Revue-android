@@ -1,5 +1,16 @@
 package com.shumer.revue.android
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import com.shumer.revue.Loadable
+import com.shumer.revue.PagedState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import com.shumer.revue.ErrorText
@@ -72,6 +83,59 @@ fun NextPage(error: Throwable?, itemCount: Int, onLoadMore: () -> Unit) {
     }
 }
 
+/** False for a screen that is kept under the one on top: it stays as it was, but does not take Back. */
+val LocalScreenActive = compositionLocalOf { true }
+
+/** Back for a screen of the stack. Only the screen on top answers. */
+@Composable
+fun ScreenBackHandler(onBack: () -> Unit) {
+    BackHandler(enabled = LocalScreenActive.current, onBack = onBack)
+}
+
+/** How wide one character of the code font is, in ems. It places the rest of a wrapped line under its code. */
+private const val CHARACTER_WIDTH = 0.6f
+
+/** A line of code that wraps under its own code, keeping its indentation, instead of scrolling sideways. */
+@Composable
+fun CodeText(text: AnnotatedString, indentation: Int, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, textIndent = TextIndent(restLine = (indentation * CHARACTER_WIDTH).em)),
+        modifier = modifier,
+    )
+}
+
+/**
+ * The body of every paged list: the first load, its failure, a refresh that failed, the empty list, the
+ * rows and the next page. One function, so every list behaves the same.
+ */
+fun <Item> LazyListScope.pagedItems(
+    state: PagedState<Item>,
+    key: (Item) -> Any,
+    failure: String,
+    onReload: () -> Unit,
+    onLoadMore: () -> Unit,
+    empty: @Composable LazyItemScope.() -> Unit,
+    row: @Composable LazyItemScope.(Item) -> Unit,
+) {
+    when (val first = state.first) {
+        Loadable.Idle, Loadable.Loading -> item {
+            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+        is Loadable.Failed -> item {
+            MessageState(failure, ErrorText.describe(first.error), Modifier.fillParentMaxSize(), action = "Try again", onAction = onReload)
+        }
+        is Loadable.Loaded -> {
+            state.reloadError?.let { error ->
+                item { ErrorNotice("Not refreshed. ${ErrorText.describe(error)}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            }
+            if (state.items.isEmpty()) item { empty() }
+            items(state.items, key = key) { row(it) }
+            if (state.hasNext) item { NextPage(state.moreError, state.items.size, onLoadMore) }
+        }
+    }
+}
+
 @Composable
 fun ErrorNotice(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -116,6 +180,16 @@ object Glyphs {
     val Comment: ImageVector = glyph(
         "Comment",
         "M20,2H4c-1.1,0 -2,0.9 -2,2v18l4,-4h14c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zM20,16H5.17L4,17.17V4h16v12z",
+    )
+
+    val Folder: ImageVector = glyph(
+        "Folder",
+        "M10,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z",
+    )
+
+    val File: ImageVector = glyph(
+        "File",
+        "M6,2c-1.1,0 -1.99,0.9 -1.99,2L4,20c0,1.1 0.89,2 1.99,2H18c1.1,0 2,-0.9 2,-2V8l-6,-6H6zM13,9V3.5L18.5,9H13z",
     )
 
     val Clock: ImageVector = glyph(
