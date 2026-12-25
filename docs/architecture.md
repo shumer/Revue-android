@@ -81,6 +81,10 @@ On the screen, in `ui` (`PlatformUi.kt`), given to `RevueApp(app, ui, ...)` and 
   over it. Where it is, a line of a diff starts a comment from its number and its text is selectable, and
   the screen of a check is one `SelectionArea`, so a mouse takes several lines of a log at once. A text
   that is selectable by itself is wrapped in `Selectable`, which adds nothing inside such an area.
+  A drag starts a selection only where the press lands on a text, not on the space around one. So with a
+  pointer the texts of the log cover their rows: the space left of a line is part of the text (`inset` of
+  `CodeText`), and the title of a group is as wide as its row, which is no taller than the title. The
+  search field stands in `DisableSelection`: its label is not text of the log.
 
 A keyboard reaches the screens in two ways, and neither asks which platform it is:
 
@@ -241,7 +245,8 @@ and are used from the main thread only.
   loading and failing on its own. `JobLog.clean` strips the timestamps and the terminal codes and `errors` finds the error lines.
   `JobLog.parse` turns the cleaned log into lines with a mark (error, warning, notice, command, debug, the
   heading of a group) and the group each is folded with; `visible` and `openAtStart` say what is on screen,
-  `firstError` and `lineOf` where to go. `LocalLogFontSize` carries the size of the log to `logStyle()`.
+  `firstError` and `lineOf` where to go. `listIndex` says where a line stands in the list, and null until
+  the list holds the log: the screen waits for that before it scrolls to the first error. `LocalLogFontSize` carries the size of the log to `logStyle()`.
   It is pure and has no Compose in it, so the Mac app can port it as it is.
 - `ReleaseStore` is one release with the jobs it started; `ReleaseFormStore` sends the form. The list is a
   `PagedStore` over `releasePage`, which marks the latest release and the builds.

@@ -91,6 +91,22 @@ class CheckDetailTest {
     }
 
     @Test
+    fun aLineIsFoundInTheListOnlyOnceTheListHoldsTheLog() {
+        // Six items before the log, ten lines of it on screen: the fourth line is the tenth item.
+        assertEquals(9, JobLog.listIndex(total = 16, shown = 10, position = 3))
+        assertEquals(6, JobLog.listIndex(total = 16, shown = 10, position = 0))
+        assertEquals(15, JobLog.listIndex(total = 16, shown = 10, position = 9))
+        // A list that was not laid out yet says it holds nothing. That gave the index -7 and a crash.
+        assertNull(JobLog.listIndex(total = 0, shown = 10, position = 3))
+        assertNull(JobLog.listIndex(total = 9, shown = 10, position = 3))
+        // The log alone, and a line that is not on screen.
+        assertEquals(3, JobLog.listIndex(total = 10, shown = 10, position = 3))
+        assertNull(JobLog.listIndex(total = 16, shown = 10, position = -1))
+        assertNull(JobLog.listIndex(total = 16, shown = 10, position = 10))
+        assertNull(JobLog.listIndex(total = 0, shown = 0, position = 0))
+    }
+
+    @Test
     fun aGroupInsideAGroupStaysInTheOuterOneAndAnUnclosedGroupRunsToTheEnd() {
         val nested = JobLog.parse("##[group]Outer\na\n##[group]Inner\nb\n##[endgroup]\nc\n##[endgroup]\nd")
         assertEquals(

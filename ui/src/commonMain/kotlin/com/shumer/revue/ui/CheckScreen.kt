@@ -1,5 +1,9 @@
 package com.shumer.revue.ui
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.selection.DisableSelection
 import com.shumer.revue.Shortcut
 import com.shumer.revue.JobLog
 import androidx.compose.foundation.clickable
@@ -145,7 +149,9 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
         val at = wanted?.let(visible::indexOf) ?: return@LaunchedEffect
         if (at < 0) return@LaunchedEffect
         // The log is the last thing in the list, so its first line stands where the items before it end.
-        list.scrollToItem(list.layoutInfo.totalItemsCount - visible.size + at)
+        // The list knows how many items it holds only once it was laid out, which can be after this starts.
+        val index = snapshotFlow { JobLog.listIndex(list.layoutInfo.totalItemsCount, visible.size, at) }.filterNotNull().first()
+        list.scrollToItem(index)
         wanted = null
     }
     SelectionArea {
@@ -234,9 +240,12 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
                     is Loadable.Loaded -> {
                         if (loaded.value.isTruncated) item { Note("The log is long: this is its end. The whole log is on GitHub.") }
                         item(key = "log-search") {
-                            LineSearchField(search, label = "Find in the log") { line ->
-                                lines[line].group?.let { open = open + it }
-                                wanted = line
+                            // A field is not text to select, and inside an area of selection it stops a drag that starts above it.
+                            DisableSelection {
+                                LineSearchField(search, label = "Find in the log") { line ->
+                                    lines[line].group?.let { open = open + it }
+                                    wanted = line
+                                }
                             }
                         }
                         items(visible.size, key = { "log-${visible[it]}" }) { position ->
@@ -259,18 +268,28 @@ private fun LogLine(line: JobLog.Line, isOpen: Boolean, isFound: Boolean, onTogg
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val style = logStyle()
     val found = if (isFound) MaterialTheme.colorScheme.primaryContainer else null
+    // With a pointer a drag selects, and it starts only where the press lands on a text, not on the space
+    // around one. So there the texts of the log are laid out to cover their rows. A phone keeps its layout.
+    val selects = LocalPlatformUi.current.selectsText
     if (line.mark == JobLog.Mark.GROUP) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().background(found ?: MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onToggle)
-                .heightIn(min = 40.dp).padding(horizontal = 8.dp),
+                // A finger needs the height; a pointer does not, and the space above and below the title starts no selection.
+                .then(if (selects) Modifier else Modifier.heightIn(min = 40.dp)).padding(horizontal = 8.dp),
         ) {
             Icon(
                 if (isOpen) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = if (isOpen) "Fold" else "Unfold",
                 tint = muted,
+                // No taller than the title, so the row is the title and little else.
+                modifier = if (selects) Modifier.size(16.dp) else Modifier,
             )
-            Text(line.text, style = style, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+            // As wide as what is left of the row, so a drag can start anywhere along it.
+            Text(
+                line.text, style = style, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp).then(if (selects) Modifier.weight(1f) else Modifier),
+            )
         }
         return
     }
@@ -286,15 +305,18 @@ private fun LogLine(line: JobLog.Line, isOpen: Boolean, isFound: Boolean, onTogg
         if (line.mark == JobLog.Mark.COMMAND) withStyle(SpanStyle(color = muted)) { append("$ ") }
         append(line.text)
     }
+    // The lines of a group stand under its heading.
+    val start = if (line.group != null) 24.dp else 12.dp
     Selectable {
         CodeText(
             text,
             // The rest of a long line stands two characters in, so it reads as the same line going on.
             indentation = line.text.length - line.text.trimStart().length + 2,
             style = style.copy(color = color),
+            // The space on the left is part of the text where a press has to land on it.
+            inset = if (selects) start else 0.dp,
             modifier = Modifier.fillMaxWidth().background(found ?: tint ?: MaterialTheme.colorScheme.surface)
-                // The lines of a group stand under its heading.
-                .padding(start = if (line.group != null) 24.dp else 12.dp, end = 12.dp),
+                .padding(start = if (selects) 0.dp else start, end = 12.dp),
         )
     }
 }

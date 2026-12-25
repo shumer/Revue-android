@@ -1,5 +1,6 @@
 package com.shumer.revue.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.isMetaPressed
@@ -280,14 +281,23 @@ fun codeStyle(size: Int = LocalCodeFontSize.current): TextStyle {
     return MaterialTheme.typography.bodySmall.copy(fontFamily = LocalCodeFont.current, fontFeatureSettings = NO_LIGATURES, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
 }
 
-/** A line of code that wraps under its own code, keeping its indentation, instead of scrolling sideways. */
+/**
+ * A line of code that wraps under its own code, keeping its indentation, instead of scrolling sideways.
+ * `inset` is space on the left that belongs to the text itself, where padding would stand outside of it.
+ */
 @Composable
-fun CodeText(text: AnnotatedString, indentation: Int, modifier: Modifier = Modifier, style: TextStyle = codeStyle()) {
+fun CodeText(text: AnnotatedString, indentation: Int, modifier: Modifier = Modifier, style: TextStyle = codeStyle(), inset: Dp = 0.dp) {
     // In sp, worked out from the size of the font: the text engine of the desktop takes an indent in sp
     // only and fails on em, and for a font sized in sp the two are the same length.
     val size = style.fontSize
     val rest = if (size.isSp) (indentation * CHARACTER_WIDTH * size.value).sp else (indentation * CHARACTER_WIDTH).em
-    Text(text, style = style.copy(textIndent = TextIndent(restLine = rest)), modifier = modifier)
+    val indent = if (inset == 0.dp || !rest.isSp) {
+        TextIndent(restLine = rest)
+    } else {
+        val first = with(LocalDensity.current) { inset.toSp() }
+        TextIndent(firstLine = first, restLine = (first.value + rest.value).sp)
+    }
+    Text(text, style = style.copy(textIndent = indent), modifier = modifier)
 }
 
 /**

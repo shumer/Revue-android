@@ -233,6 +233,14 @@ object JobLog {
     /** Where a failed job is opened: its first error. Null when the log marks none. */
     fun firstError(lines: List<Line>): Int? = lines.indexOfFirst { it.mark == Mark.ERROR }.takeIf { it >= 0 }
 
+    /**
+     * Where a line of the log stands in a list that ends with the log: `position` among the lines on screen,
+     * `shown` of them, in a list of `total` items. Null while the list does not hold the log yet, as before
+     * it was laid out for the first time: there is nothing to scroll to, and an index worked out then is negative.
+     */
+    fun listIndex(total: Int, shown: Int, position: Int): Int? =
+        if (position in 0 until shown && total >= shown) total - shown + position else null
+
     /** The line of the log one of `errors` stands on, to go to it. Null when the log no longer holds it. */
     fun lineOf(error: String, lines: List<Line>): Int? = lines.indexOfFirst { it.mark == Mark.ERROR && it.text.trim() == error }.takeIf { it >= 0 }
 
