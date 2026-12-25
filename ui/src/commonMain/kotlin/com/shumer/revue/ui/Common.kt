@@ -1,5 +1,7 @@
 package com.shumer.revue.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -121,6 +123,28 @@ fun NextPage(error: Throwable?, itemCount: Int, onLoadMore: () -> Unit) {
     } else {
         MessageState("Could not load more", ErrorText.describe(error), Modifier.fillMaxWidth(), action = "Try again", onAction = onLoadMore)
     }
+}
+
+/** True inside `SelectionArea`, where a text is already part of what can be selected. */
+private val LocalInSelectionArea = compositionLocalOf { false }
+
+/**
+ * A list to select across with a pointer, where the platform selects that way; otherwise only the content.
+ * A line of a log is read with the lines around it, so a mouse has to take several at once.
+ */
+@Composable
+fun SelectionArea(content: @Composable () -> Unit) {
+    if (LocalPlatformUi.current.selectsText) {
+        CompositionLocalProvider(LocalInSelectionArea provides true) { SelectionContainer(content = content) }
+    } else {
+        content()
+    }
+}
+
+/** A text that can be selected by itself. Inside a `SelectionArea` it already can, and adds nothing. */
+@Composable
+fun Selectable(content: @Composable () -> Unit) {
+    if (LocalInSelectionArea.current) content() else SelectionContainer(content = content)
 }
 
 /** A sheet of the app, drawn the way the platform draws one. Every sheet goes through here. */

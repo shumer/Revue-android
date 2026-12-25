@@ -164,6 +164,7 @@ fun FileDiff(
                 Text(
                     when {
                         file.lines.isEmpty() -> "GitHub sends no diff for this file: it is binary, only renamed, or too large."
+                        onAddPending != null && LocalPlatformUi.current.selectsText -> "Select a line number to comment on it. The comment waits for the review."
                         onAddPending != null -> "Select a line to comment on it. The comment waits for the review."
                         else -> "+${file.file.additions} -${file.file.deletions}"
                     },
@@ -240,11 +241,14 @@ private fun CodeLine(line: DiffLine, text: AnnotatedString, selected: Boolean, o
         DiffLine.Kind.DELETION -> "-" to colors.closed.copy(alpha = 0.16f)
         else -> " " to Color.Transparent
     }
+    // With a pointer the text of the line is selected by dragging, so the comment starts from its number.
+    val selects = LocalPlatformUi.current.selectsText
+    val comment = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else tint)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (selects) Modifier else comment)
             .padding(vertical = 2.dp),
     ) {
         // One number by default: the line in the new file, or in the old one for a removed line. It is the
@@ -257,11 +261,12 @@ private fun CodeLine(line: DiffLine, text: AnnotatedString, selected: Boolean, o
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
                 maxLines = 1,
-                modifier = Modifier.width(44.dp),
+                modifier = Modifier.width(44.dp).then(if (selects) comment else Modifier),
             )
         }
         Text(mark, style = code, textAlign = TextAlign.Center, modifier = Modifier.width(20.dp))
-        CodeText(text, line.indentation, Modifier.weight(1f).padding(end = 8.dp))
+        val place = Modifier.weight(1f).padding(end = 8.dp)
+        if (selects) SelectionContainer(place) { CodeText(text, line.indentation) } else CodeText(text, line.indentation, place)
     }
 }
 

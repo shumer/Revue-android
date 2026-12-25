@@ -42,6 +42,13 @@ interface PlatformUi {
     suspend fun askForNotifications(): Boolean
 
     /**
+     * Whether text is selected by dragging a pointer over it, as with a mouse. Where it is, a click on a
+     * line of a diff must not start a comment, so a comment starts from the number of the line, and a log
+     * is one area to select across. On a phone a tap on the line is the comment and a long press selects.
+     */
+    val selectsText: Boolean get() = false
+
+    /**
      * Something to choose or fill in, shown over the screen until it is dismissed: a review, a merge, the
      * labels. A phone slides it up from the bottom, which is what this does. A platform with a wide window
      * overrides it, because a sheet as wide as the window covers everything next to the screen it belongs to.

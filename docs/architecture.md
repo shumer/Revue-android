@@ -77,6 +77,10 @@ On the screen, in `ui` (`PlatformUi.kt`), given to `RevueApp(app, ui, ...)` and 
   reviewers, labels, a milestone, the accounts). It has an implementation: the sheet a phone slides up from
   the bottom. A platform with a wide window overrides it with a dialog. Every sheet of the app goes through
   `Sheet` in `Common.kt`, which calls it; no screen names `ModalBottomSheet`.
+- `selectsText`, false unless a platform says otherwise: whether text is selected by dragging a pointer
+  over it. Where it is, a line of a diff starts a comment from its number and its text is selectable, and
+  the screen of a check is one `SelectionArea`, so a mouse takes several lines of a log at once. A text
+  that is selectable by itself is wrapped in `Selectable`, which adds nothing inside such an area.
 
 What a host does: make a `Platform`, make one `AppState` from it, and call `RevueApp` inside its window
 or activity. `RevueApp` applies the theme and the settings and shows `AppRoot`, the stack of screens of a

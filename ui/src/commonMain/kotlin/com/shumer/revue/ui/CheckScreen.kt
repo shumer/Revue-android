@@ -12,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -146,100 +145,102 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
         list.scrollToItem(list.layoutInfo.totalItemsCount - visible.size + at)
         wanted = null
     }
-    LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "header") {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CheckMark(run.state)
-                    Text(
-                        listOfNotNull(
-                            stateText(run.state), run.app?.name, duration(run.startedAt, run.completedAt),
-                            run.startedAt?.let { "started ${RelativeTime.describe(it, remember(run) { Clock.System.now() })} ago" },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyLarge,
+    SelectionArea {
+        LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "header") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CheckMark(run.state)
+                        Text(
+                            listOfNotNull(
+                                stateText(run.state), run.app?.name, duration(run.startedAt, run.completedAt),
+                                run.startedAt?.let { "started ${RelativeTime.describe(it, remember(run) { Clock.System.now() })} ago" },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    if (state.restartedElsewhere) {
+                        Text("The job was started again. Its new attempt is not listed yet; reload the pull request in a moment.", style = MaterialTheme.typography.bodyMedium, color = muted)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.canRerun) OutlinedButton(onClick = onRerun, enabled = !state.isSending) { Text("Re-run job") }
+                        if (state.canCancel) OutlinedButton(onClick = onCancel, enabled = !state.isSending) { Text("Cancel run") }
+                    }
+                }
+            }
+            if (state.errors.isNotEmpty()) {
+                item(key = "errors") { Heading("Errors") }
+                items(state.errors) { error ->
+                    // A tap goes to the line in the log, where what led to the error stands above it.
+                    val line = JobLog.lineOf(error, lines)
+                    ErrorNotice(
+                        error,
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).then(
+                            if (line == null) Modifier else Modifier.clickable {
+                                lines[line].group?.let { open = open + it }
+                                wanted = line
+                            },
+                        ),
                     )
                 }
-                if (state.restartedElsewhere) {
-                    Text("The job was started again. Its new attempt is not listed yet; reload the pull request in a moment.", style = MaterialTheme.typography.bodyMedium, color = muted)
+            }
+            when (val annotations = state.annotations) {
+                is Loadable.Failed -> item { Note("The annotations could not be loaded. ${ErrorText.describe(annotations.error)}") }
+                is Loadable.Loaded -> if (annotations.value.isNotEmpty()) {
+                    item(key = "annotations") { Heading("Annotations") }
+                    items(annotations.value) { AnnotationRow(it) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.canRerun) OutlinedButton(onClick = onRerun, enabled = !state.isSending) { Text("Re-run job") }
-                    if (state.canCancel) OutlinedButton(onClick = onCancel, enabled = !state.isSending) { Text("Cancel run") }
-                }
+                else -> Unit
             }
-        }
-        if (state.errors.isNotEmpty()) {
-            item(key = "errors") { Heading("Errors") }
-            items(state.errors) { error ->
-                // A tap goes to the line in the log, where what led to the error stands above it.
-                val line = JobLog.lineOf(error, lines)
-                ErrorNotice(
-                    error,
-                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).then(
-                        if (line == null) Modifier else Modifier.clickable {
-                            lines[line].group?.let { open = open + it }
-                            wanted = line
-                        },
-                    ),
-                )
-            }
-        }
-        when (val annotations = state.annotations) {
-            is Loadable.Failed -> item { Note("The annotations could not be loaded. ${ErrorText.describe(annotations.error)}") }
-            is Loadable.Loaded -> if (annotations.value.isNotEmpty()) {
-                item(key = "annotations") { Heading("Annotations") }
-                items(annotations.value) { AnnotationRow(it) }
-            }
-            else -> Unit
-        }
-        val output = run.output
-        val report = listOfNotNull(output?.summary, output?.text).filter { it.isNotBlank() }.joinToString("\n\n")
-        if (!output?.title.isNullOrBlank() || report.isNotEmpty()) {
-            item(key = "output") {
-                Heading(output?.title?.takeIf { it.isNotBlank() } ?: "Report")
-                if (report.isNotEmpty()) MarkdownText(report, Modifier.padding(horizontal = 16.dp))
-            }
-        }
-        when (val steps = state.steps) {
-            is Loadable.Failed -> item { Note("The steps could not be loaded. ${ErrorText.describe(steps.error)}") }
-            is Loadable.Loaded -> {
-                item(key = "steps") { Heading("Steps") }
-                if (steps.value.isEmpty()) item { Note("The job has not started yet.") }
-                items(steps.value, key = { "step-${it.number}" }) { step ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 40.dp)) {
-                        CheckMark(step.state)
-                        Spacer(Modifier.width(10.dp))
-                        Text(step.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        duration(step.startedAt, step.completedAt)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
-                    }
+            val output = run.output
+            val report = listOfNotNull(output?.summary, output?.text).filter { it.isNotBlank() }.joinToString("\n\n")
+            if (!output?.title.isNullOrBlank() || report.isNotEmpty()) {
+                item(key = "output") {
+                    Heading(output?.title?.takeIf { it.isNotBlank() } ?: "Report")
+                    if (report.isNotEmpty()) MarkdownText(report, Modifier.padding(horizontal = 16.dp))
                 }
             }
-            else -> Unit
-        }
-        if (state.ref.isActionsJob) {
-            item(key = "log") { Heading("Log") }
-            when (val loaded = state.log) {
-                Loadable.Idle -> item { Note(if (state.isRunning) "GitHub gives the log once the job has finished." else "The log is not loaded.") }
-                Loadable.Loading -> item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-                is Loadable.Failed -> item {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        // GitHub keeps logs for a limited time.
-                        Text("The log could not be loaded; GitHub deletes old logs. ${ErrorText.describe(loaded.error)}", style = MaterialTheme.typography.bodyMedium, color = muted)
-                        TextButton(onClick = onLoadLog) { Text("Try again") }
-                    }
-                }
+            when (val steps = state.steps) {
+                is Loadable.Failed -> item { Note("The steps could not be loaded. ${ErrorText.describe(steps.error)}") }
                 is Loadable.Loaded -> {
-                    if (loaded.value.isTruncated) item { Note("The log is long: this is its end. The whole log is on GitHub.") }
-                    item(key = "log-search") {
-                        LineSearchField(search, label = "Find in the log") { line ->
-                            lines[line].group?.let { open = open + it }
-                            wanted = line
+                    item(key = "steps") { Heading("Steps") }
+                    if (steps.value.isEmpty()) item { Note("The job has not started yet.") }
+                    items(steps.value, key = { "step-${it.number}" }) { step ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 40.dp)) {
+                            CheckMark(step.state)
+                            Spacer(Modifier.width(10.dp))
+                            Text(step.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            duration(step.startedAt, step.completedAt)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
                         }
                     }
-                    items(visible.size, key = { "log-${visible[it]}" }) { position ->
-                        val index = visible[position]
-                        LogLine(lines[index], isOpen = index in open, isFound = index == search.current) {
-                            open = if (index in open) open - index else open + index
+                }
+                else -> Unit
+            }
+            if (state.ref.isActionsJob) {
+                item(key = "log") { Heading("Log") }
+                when (val loaded = state.log) {
+                    Loadable.Idle -> item { Note(if (state.isRunning) "GitHub gives the log once the job has finished." else "The log is not loaded.") }
+                    Loadable.Loading -> item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+                    is Loadable.Failed -> item {
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            // GitHub keeps logs for a limited time.
+                            Text("The log could not be loaded; GitHub deletes old logs. ${ErrorText.describe(loaded.error)}", style = MaterialTheme.typography.bodyMedium, color = muted)
+                            TextButton(onClick = onLoadLog) { Text("Try again") }
+                        }
+                    }
+                    is Loadable.Loaded -> {
+                        if (loaded.value.isTruncated) item { Note("The log is long: this is its end. The whole log is on GitHub.") }
+                        item(key = "log-search") {
+                            LineSearchField(search, label = "Find in the log") { line ->
+                                lines[line].group?.let { open = open + it }
+                                wanted = line
+                            }
+                        }
+                        items(visible.size, key = { "log-${visible[it]}" }) { position ->
+                            val index = visible[position]
+                            LogLine(lines[index], isOpen = index in open, isFound = index == search.current) {
+                                open = if (index in open) open - index else open + index
+                            }
                         }
                     }
                 }
@@ -282,7 +283,7 @@ private fun LogLine(line: JobLog.Line, isOpen: Boolean, isFound: Boolean, onTogg
         if (line.mark == JobLog.Mark.COMMAND) withStyle(SpanStyle(color = muted)) { append("$ ") }
         append(line.text)
     }
-    SelectionContainer {
+    Selectable {
         CodeText(
             text,
             // The rest of a long line stands two characters in, so it reads as the same line going on.
@@ -313,7 +314,7 @@ private fun AnnotationRow(annotation: CheckAnnotation) {
         "warning" -> colors.pending
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    SelectionContainer {
+    Selectable {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Text(
                 listOfNotNull(annotation.annotationLevel?.replaceFirstChar { it.uppercase() }, annotation.title).joinToString(": ").ifEmpty { "Notice" },
