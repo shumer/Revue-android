@@ -5,8 +5,8 @@ GitHub client built for one person who reviews pull requests in it every day.
 
 ## Project context
 
-- **What it does:** shows the owner's pull request queues on a phone and, stage by stage, lets them review
-  there. It talks to the GitHub API directly with the user's personal access tokens. There is no server of
+- **What it does:** shows the owner's pull request queues on a phone and lets them review there, with the
+  repositories, checks and releases around it. It talks to the GitHub API directly with the user's personal access tokens. There is no server of
   ours.
 - **Where the behaviour comes from:** the Mac app, in `/Users/ashumenko/Projects/Shumer/Github` (repository
   `shumer/Revue`). Its `docs/features.md`, `docs/architecture.md` and the Swift sources `Sources/GitHubAPI`
@@ -17,17 +17,20 @@ GitHub client built for one person who reviews pull requests in it every day.
   token sees the organization".
 - **Stack:** Kotlin Multiplatform and Compose Multiplatform. Versions live in `gradle/libs.versions.toml`.
   Android Studio is not installed; everything goes through `./gradlew`.
-- **Stages:** stage 1 (built) is accounts and the two queues. Stage 2 (built) is the full pull request
-  screen: conversation, threads with reply and resolve, checks, reviewers and Copilot, approve, merge. Stage 3
-  is the diff of the files with comments on lines. A Windows `desktopApp` on the same `shared` module comes
-  later. A stage needs a short plan
-  and the owner's ok before code. What is built is listed in `docs/features.md`.
+- **State:** version 1.0.0 is at parity with the Mac app. What is built, what was left out on purpose and
+  what is not built yet is listed in `docs/features.md`. A Windows `desktopApp` on the same `shared` module
+  comes later. A new piece of work needs a short plan and the owner's ok before code.
 - **Scale:** an account sees thousands of repositories. Never load a whole list to filter it on the client.
   Lists are paged, and search runs on GitHub.
 - **Interface language:** English only. No localization.
 - **Design:** for a phone, not a shrunken desktop: one column, large touch targets, Material 3, light and dark.
-- **Repository:** personal project of the GitHub account `shumer`, never the work one. No remote yet: do not
-  create a repository, add a remote, push or publish a release until the owner says so.
+- **Repository:** `shumer/Revue-android`, public, a personal project of the GitHub account `shumer`, never
+  the work one. Small commits go straight to `main` over SSH. Everything in it is read by strangers: no
+  names of work projects, no private addresses, no real data in fixtures.
+- **Releases:** the tag `v<VERSION>` with `Revue-<VERSION>.apk` attached, published by `scripts/release.sh`
+  with the notes from `docs/releases/v<VERSION>.md`. The APK is signed with the debug key of the owner's Mac,
+  so it installs over the copy on the phone. That keystore is never committed and is put into a GitHub
+  secret only by the owner. CI (`.github/workflows/ci.yml`) runs the tests and a build on every push.
 
 ## Commands
 
