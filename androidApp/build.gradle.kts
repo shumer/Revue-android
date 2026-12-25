@@ -73,6 +73,19 @@ android {
     buildTypes {
         getByName("release") { isMinifyEnabled = false }
     }
+
+    // An APK signed with another key cannot be installed over a copy that is already on a phone. So a build
+    // made somewhere else, by the Release workflow, is given the keystore the builds on the owner's Mac use.
+    val sharedKeystore = System.getenv("REVUE_KEYSTORE")?.takeIf { it.isNotEmpty() }
+    if (sharedKeystore != null) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(sharedKeystore)
+            // The values every Android debug keystore has. They are public, not secrets.
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

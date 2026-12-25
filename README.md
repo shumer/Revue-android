@@ -46,3 +46,25 @@ reinstall after an uninstall, or a move to another phone: add the account again 
 ## Version
 
 `VERSION` holds the version name. The version code is the number of commits.
+
+## Releases
+
+A release is the tag `v<VERSION>` with `Revue-<VERSION>.apk` attached.
+
+1. Raise the number in `VERSION`, write what is new into `docs/releases/v<VERSION>.md`, commit and push.
+2. Run `scripts/release.sh`. It checks that `main` is pushed and the tag is free, and publishes the release
+   with those notes.
+
+Every build that goes onto a phone has to be signed with the same key, or Android refuses to install it over
+the copy that is there. That key is the debug key of the Mac the app is built on (`~/.android/debug.keystore`).
+So, until GitHub is given that keystore, `release.sh` builds the APK on the Mac and attaches it itself.
+
+To let GitHub build the release instead, put the keystore into the repository once:
+
+```sh
+base64 -i ~/.android/debug.keystore | gh secret set DEBUG_KEYSTORE_BASE64 -R shumer/Revue-android
+```
+
+From then on `release.sh` only publishes, and the Release workflow (`.github/workflows/release.yml`) runs the
+tests, builds, prints the fingerprint of the signature and attaches the APK. The CI workflow
+(`.github/workflows/ci.yml`) runs the tests and a build on every push to `main`.
