@@ -387,6 +387,10 @@ started with `./gradlew :desktopApp:run`.
   older one. The installer is not signed, so Windows warns before it runs. The workflow
   `.github/workflows/windows.yml` runs the tests of the module and builds the installer on
   `windows-latest`, and keeps it as the artifact `Revue-<VERSION>-windows.msi`. It publishes nothing.
+- **The icon.** The one of the Mac app. `desktopApp/icon.ico` (the installer, the shortcut, the installed
+  app) and `src/jvmMain/resources/icon.png` (the window, the taskbar) are made from
+  `Resources/AppIcon/Revue.iconset/icon_512x512@2x.png` of `shumer/Revue`: the transparent margin the Mac
+  keeps for a shadow is cut, and the plate is scaled to 16, 24, 32, 48, 64, 128 and 256 pixels.
 - **Windows on ARM.** Compose Multiplatform 1.7 has no desktop build for Windows on ARM, so the module names
   the x64 one (`compose.desktop.windows_x64`). The tests run on any JDK. Running the window needs an x64 JDK,
   also on an ARM machine, where Windows emulates it. The owner decided that emulation is enough, so Compose

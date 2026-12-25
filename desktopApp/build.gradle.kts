@@ -52,6 +52,8 @@ compose.desktop {
             windows {
                 // Installed for the person, not the machine, so no administrator is asked for.
                 perUserInstall = true
+                // What the shortcut, the list of programs and the installed app show.
+                iconFile.set(project.file("icon.ico"))
                 menu = true
                 menuGroup = "Revue"
                 shortcut = true
