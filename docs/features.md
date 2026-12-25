@@ -121,8 +121,14 @@ their file and line, and its summary. For a GitHub Actions job also:
 
 - the lines the job marked as errors, on top;
 - its steps, each with its result and time;
-- its log without timestamps, error lines tinted, with "Find in the log". A very long log shows its end. GitHub deletes old logs and
-  gives none while the job runs; the screen says which.
+- its log, made to be read on a phone: without the timestamps and the codes that colour a terminal, in the
+  font of code set a fifth smaller (10 for a code size of 12, about 64 characters a line), a long line
+  wrapped with its rest two characters in. The groups of the runner ("Set up job", "Run actions/checkout")
+  are folded under their title and a tap unfolds one; the group a failure is in starts unfolded. Lines the
+  runner marked are shown without the marker: an error and a warning tinted, a notice in the accent colour,
+  a command with "$" in front, debug lines muted. A failed job opens on its first error. "Find in the log"
+  searches every line, the folded ones too, and going to a match unfolds its group. A very long log shows
+  its end. GitHub deletes old logs and gives none while the job runs; the screen says which.
 - **Re-run job** for a finished job: the screen moves to the new attempt. **Cancel run** for a running one
   stops the whole workflow run and asks first.
 

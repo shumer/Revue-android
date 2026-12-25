@@ -38,6 +38,85 @@ class CheckDetailTest {
         assertEquals(JobLog.Text("abc\ndef", false), JobLog.clean("abc\ndef", limit = 7))
     }
 
+    private fun line(text: String, mark: JobLog.Mark = JobLog.Mark.PLAIN, group: Int? = null) = JobLog.Line(text, mark, group)
+
+    @Test
+    fun groupsFoldAndMarkersBecomeMarks() {
+        val lines = JobLog.parse(
+            """
+            Current runner version: '2.321.0'
+            ##[group]Operating System
+            Ubuntu
+            24.04
+            ##[endgroup]
+            ##[command]/usr/bin/git fetch
+            [command]/usr/bin/git log
+            ##[warning]Node 20 is deprecated
+            ##[notice]Cache restored
+            ##[debug]Evaluating
+            ##[group]Run ./gradlew test
+              ##[error]Process completed with exit code 1.
+            ##[endgroup]
+            Cleaning up
+            """.trimIndent(),
+        )
+        assertEquals(
+            listOf(
+                line("Current runner version: '2.321.0'"),
+                line("Operating System", JobLog.Mark.GROUP),
+                line("Ubuntu", group = 1),
+                line("24.04", group = 1),
+                line("/usr/bin/git fetch", JobLog.Mark.COMMAND),
+                line("/usr/bin/git log", JobLog.Mark.COMMAND),
+                line("Node 20 is deprecated", JobLog.Mark.WARNING),
+                line("Cache restored", JobLog.Mark.NOTICE),
+                line("Evaluating", JobLog.Mark.DEBUG),
+                line("Run ./gradlew test", JobLog.Mark.GROUP),
+                line("Process completed with exit code 1.", JobLog.Mark.ERROR, group = 9),
+                line("Cleaning up"),
+            ),
+            lines,
+        )
+        // Only the group with the failure starts unfolded, and a failed job opens on its first error.
+        assertEquals(setOf(9), JobLog.openAtStart(lines))
+        assertEquals(10, JobLog.firstError(lines))
+        assertEquals(listOf(0, 1, 4, 5, 6, 7, 8, 9, 10, 11), JobLog.visible(lines, JobLog.openAtStart(lines)))
+        assertEquals(listOf(0, 1, 4, 5, 6, 7, 8, 9, 11), JobLog.visible(lines, emptySet()))
+        assertEquals(lines.indices.toList(), JobLog.visible(lines, setOf(1, 9)))
+    }
+
+    @Test
+    fun aGroupInsideAGroupStaysInTheOuterOneAndAnUnclosedGroupRunsToTheEnd() {
+        val nested = JobLog.parse("##[group]Outer\na\n##[group]Inner\nb\n##[endgroup]\nc\n##[endgroup]\nd")
+        assertEquals(
+            listOf(line("Outer", JobLog.Mark.GROUP), line("a", group = 0), line("Inner", group = 0), line("b", group = 0), line("c", group = 0), line("d")),
+            nested,
+        )
+        val unclosed = JobLog.parse("before\n##[group]\nx\ny")
+        assertEquals(listOf(line("before"), line("Group", JobLog.Mark.GROUP), line("x", group = 1), line("y", group = 1)), unclosed)
+        // An end without a beginning closes nothing and is not shown.
+        assertEquals(listOf(line("a"), line("b")), JobLog.parse("a\n##[endgroup]\nb"))
+    }
+
+    @Test
+    fun anEmptyLogALongLineAndALogWithoutMarksParse() {
+        assertEquals(emptyList(), JobLog.parse(""))
+        assertNull(JobLog.firstError(JobLog.parse("all good")))
+        assertEquals(emptySet(), JobLog.openAtStart(JobLog.parse("all good")))
+        val long = "x".repeat(50_000)
+        assertEquals(listOf(line(long), line("", group = null)), JobLog.parse("$long\n"))
+        // A marker after the runner's own prefix still makes the line an error, as it does for the list of errors.
+        assertEquals(listOf(line("npm ERR! boom", JobLog.Mark.ERROR)), JobLog.parse("npm ERR! ##[error]boom"))
+    }
+
+    @Test
+    fun terminalColoursAreRemovedAndTheLogIsSetSmallerThanCode() {
+        assertEquals("FAILED tests/test_api.py", JobLog.clean("2026-12-10T11:22:33.1234567Z \u001B[31mFAILED\u001B[0m tests/test_api.py\u001B[K").text)
+        assertEquals(10, AppSettings.logFontSize(12))
+        assertEquals(9, AppSettings.logFontSize(9))
+        assertEquals(19, AppSettings.logFontSize(24))
+    }
+
     @Test
     fun errorsAreTheLinesTheJobMarkedWithoutRepeats() {
         val text = "ok\n##[error]First\nnoise ##[error] Second \n##[error]First\n##[error]\n"

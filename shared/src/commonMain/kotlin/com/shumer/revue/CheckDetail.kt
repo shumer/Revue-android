@@ -157,9 +157,9 @@ object JobLog {
 
     data class Text(val text: String, /** The beginning was cut off because the log is longer than the limit. */ val isTruncated: Boolean)
 
-    /** Without the timestamp GitHub puts in front of every line, and without the byte order mark. */
+    /** Without the timestamp GitHub puts in front of every line, the byte order mark and the codes that colour a terminal. */
     fun clean(raw: String, limit: Int = LIMIT): Text {
-        val lines = raw.replace("\r\n", "\n").split('\n', '\r').map { withoutTimestamp(it.removePrefix("\uFEFF")) }
+        val lines = raw.replace("\r\n", "\n").split('\n', '\r').map { withoutTimestamp(it.removePrefix("\uFEFF")).replace(TERMINAL_CODE, "") }
         val text = (if (lines.lastOrNull()?.isEmpty() == true) lines.dropLast(1) else lines).joinToString("\n")
         if (text.length <= limit) return Text(text, false)
         // Cut at a line start, so the first line shown is a whole one.
@@ -170,6 +170,79 @@ object JobLog {
     /** What the job itself marked as an error, in order, without repeats. */
     fun errors(cleaned: String): List<String> =
         cleaned.lineSequence().filter { "##[error]" in it }.map { it.substringAfter("##[error]").trim() }.filter { it.isNotEmpty() }.distinct().toList()
+
+    /** What a line is, as the runner marked it with "##[...]" in front. */
+    enum class Mark { PLAIN, ERROR, WARNING, NOTICE, COMMAND, DEBUG, GROUP }
+
+    /** One line as it is shown: its text without the marker, and the group it is folded with. */
+    data class Line(
+        val text: String,
+        val mark: Mark,
+        /** The index of the line that heads the group this one is in. Null for a line outside every group, and for a heading. */
+        val group: Int? = null,
+    )
+
+    /**
+     * The lines of a cleaned log. "##[group]Title" heads a group that runs to its "##[endgroup]", or to the
+     * end of the log when the runner never closed it. A group inside a group stays inside the outer one,
+     * with its title as an ordinary line: the screen folds one level.
+     */
+    fun parse(cleaned: String): List<Line> {
+        if (cleaned.isEmpty()) return emptyList()
+        val lines = mutableListOf<Line>()
+        var group: Int? = null
+        var depth = 0
+        for (raw in cleaned.split('\n')) {
+            val start = raw.trimStart()
+            when {
+                start.startsWith(GROUP) -> {
+                    val title = start.removePrefix(GROUP).trim().ifEmpty { "Group" }
+                    if (depth == 0) {
+                        group = lines.size
+                        lines += Line(title, Mark.GROUP)
+                    } else {
+                        lines += Line(title, Mark.PLAIN, group)
+                    }
+                    depth += 1
+                }
+                start.startsWith(END_GROUP) -> {
+                    // An end without a beginning closes nothing.
+                    if (depth > 0) depth -= 1
+                    if (depth == 0) group = null
+                }
+                else -> {
+                    val marker = MARKERS.firstOrNull { start.startsWith(it.first) }
+                    lines += when {
+                        marker != null -> Line(start.removePrefix(marker.first), marker.second, group)
+                        // The runner sometimes writes the marker after its own prefix. `errors` counts such a line too.
+                        ERROR in raw -> Line(raw.replace(ERROR, ""), Mark.ERROR, group)
+                        else -> Line(raw, Mark.PLAIN, group)
+                    }
+                }
+            }
+        }
+        return lines
+    }
+
+    /** The groups that start unfolded: those the failure is in. Everything else is read on demand. */
+    fun openAtStart(lines: List<Line>): Set<Int> = lines.filter { it.mark == Mark.ERROR }.mapNotNull { it.group }.toSet()
+
+    /** The indexes of the lines on screen: every heading and loose line, and the lines of the unfolded groups. */
+    fun visible(lines: List<Line>, open: Set<Int>): List<Int> = lines.indices.filter { lines[it].group.let { group -> group == null || group in open } }
+
+    /** Where a failed job is opened: its first error. Null when the log marks none. */
+    fun firstError(lines: List<Line>): Int? = lines.indexOfFirst { it.mark == Mark.ERROR }.takeIf { it >= 0 }
+
+    private const val GROUP = "##[group]"
+    private const val END_GROUP = "##[endgroup]"
+    private const val ERROR = "##[error]"
+    private val MARKERS = listOf(
+        ERROR to Mark.ERROR, "##[warning]" to Mark.WARNING, "##[notice]" to Mark.NOTICE, "##[command]" to Mark.COMMAND,
+        "[command]" to Mark.COMMAND, "##[debug]" to Mark.DEBUG,
+    )
+
+    /** "ESC[31m" and its kind: colours and cursor moves meant for a terminal. */
+    private val TERMINAL_CODE = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
 
     /** "2026-12-10T11:22:33.1234567Z text" becomes "text". A line that does not start like that is left alone. */
     private fun withoutTimestamp(line: String): String {

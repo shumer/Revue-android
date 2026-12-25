@@ -178,17 +178,20 @@ fun codeFontFamily(font: CodeFont): FontFamily = when (font) {
 /** In a review "!=" has to look like the two characters it is, so a font does not join them into one sign. */
 const val NO_LIGATURES = "liga 0, calt 0"
 
-/** The style of files, diffs, blame and logs. */
+/** The style of a log: the font of code, set smaller, because a log is skimmed and its lines are long. */
 @Composable
-fun codeStyle(): TextStyle {
-    val size = LocalCodeFontSize.current
+fun logStyle(): TextStyle = codeStyle(AppSettings.logFontSize(LocalCodeFontSize.current))
+
+/** The style of files, diffs and blame. */
+@Composable
+fun codeStyle(size: Int = LocalCodeFontSize.current): TextStyle {
     return MaterialTheme.typography.bodySmall.copy(fontFamily = LocalCodeFont.current, fontFeatureSettings = NO_LIGATURES, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
 }
 
 /** A line of code that wraps under its own code, keeping its indentation, instead of scrolling sideways. */
 @Composable
-fun CodeText(text: AnnotatedString, indentation: Int, modifier: Modifier = Modifier) {
-    Text(text, style = codeStyle().copy(textIndent = TextIndent(restLine = (indentation * CHARACTER_WIDTH).em)), modifier = modifier)
+fun CodeText(text: AnnotatedString, indentation: Int, modifier: Modifier = Modifier, style: TextStyle = codeStyle()) {
+    Text(text, style = style.copy(textIndent = TextIndent(restLine = (indentation * CHARACTER_WIDTH).em)), modifier = modifier)
 }
 
 /**
@@ -408,16 +411,16 @@ class LineSearch(val lines: List<String>) {
 }
 
 /**
- * The field of a search of lines drawn in `list`, with how many lines match and two buttons that scroll to
- * the next and the previous one. `firstLineIndex` says where the first line stands in the list.
+ * The field of a search of lines, with how many lines match and two buttons that go to the next and the
+ * previous one. `onGo` brings a line on screen: where it stands in a list is known to the screen that draws it.
  */
 @Composable
-fun LineSearchField(search: LineSearch, list: LazyListState, firstLineIndex: () -> Int, label: String, modifier: Modifier = Modifier) {
+fun LineSearchField(search: LineSearch, label: String, modifier: Modifier = Modifier, onGo: suspend (line: Int) -> Unit) {
     val matches = remember(search.lines, search.typed) { TextSearch.matches(search.lines, search.typed) }
     val scope = rememberCoroutineScope()
     fun go(forward: Boolean) {
         search.position = TextSearch.step(matches, search.position, forward)
-        search.position?.let { scope.launch { list.scrollToItem(firstLineIndex() + it) } }
+        search.position?.let { scope.launch { onGo(it) } }
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         OutlinedTextField(

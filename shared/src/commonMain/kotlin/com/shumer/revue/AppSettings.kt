@@ -29,6 +29,9 @@ data class AppSettings(
         val CODE_FONT_SIZES = 9..24
 
         fun clamped(size: Int): Int = size.coerceIn(CODE_FONT_SIZES)
+
+        /** A log is skimmed, not read: it is set smaller than code so that more of a line fits, down to the smallest size. */
+        fun logFontSize(codeFontSize: Int): Int = ((codeFontSize * 4 + 2) / 5).coerceAtLeast(CODE_FONT_SIZES.first)
     }
 }
 

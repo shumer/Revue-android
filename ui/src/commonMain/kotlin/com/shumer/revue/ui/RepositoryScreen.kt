@@ -313,7 +313,7 @@ private fun FileBody(content: FileContent, path: String, webUrl: String?) {
             val list = rememberLazyListState()
             Column(Modifier.fillMaxSize()) {
                 val search = remember(lines) { LineSearch(lines) }
-                LineSearchField(search, list, firstLineIndex = { 0 }, label = "Find in this file")
+                LineSearchField(search, label = "Find in this file") { list.scrollToItem(it) }
                 LazyColumn(Modifier.fillMaxSize(), state = list) {
                     items(lines.size) { index ->
                         Box(if (index == search.current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier) {

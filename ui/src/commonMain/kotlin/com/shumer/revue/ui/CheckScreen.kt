@@ -1,5 +1,13 @@
 package com.shumer.revue.ui
 
+import com.shumer.revue.JobLog
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -123,9 +131,22 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val log = state.log.valueOrNull
     // The log is drawn line by line: one text of two million characters would stall the screen.
-    val lines = remember(log) { log?.text?.lines().orEmpty() }
+    val lines = remember(log) { log?.let { JobLog.parse(it.text) }.orEmpty() }
+    // The groups of the runner are folded, except those a failure is in.
+    var open by remember(lines) { mutableStateOf(JobLog.openAtStart(lines)) }
+    val visible = remember(lines, open) { JobLog.visible(lines, open) }
     val list = rememberLazyListState()
-    val search = remember(lines) { LineSearch(lines) }
+    // Every line is searched, the folded ones too: going to a match unfolds its group.
+    val search = remember(lines) { LineSearch(lines.map { it.text }) }
+    // The line to bring on screen once the list holds it: a match of the search, or the first error of a job that failed.
+    var wanted by remember(lines) { mutableStateOf(JobLog.firstError(lines).takeIf { run.state == CheckState.FAILURE }) }
+    LaunchedEffect(wanted, visible) {
+        val at = wanted?.let(visible::indexOf) ?: return@LaunchedEffect
+        if (at < 0) return@LaunchedEffect
+        // The log is the last thing in the list, so its first line stands where the items before it end.
+        list.scrollToItem(list.layoutInfo.totalItemsCount - visible.size + at)
+        wanted = null
+    }
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "header") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,30 +219,68 @@ private fun CheckBody(run: CheckRunDetail, state: CheckScreenState, modifier: Mo
                 }
                 is Loadable.Loaded -> {
                     if (loaded.value.isTruncated) item { Note("The log is long: this is its end. The whole log is on GitHub.") }
-                    // The log is the last thing in the list, so its first line stands where the items before it end.
-                    item(key = "log-search") { LineSearchField(search, list, firstLineIndex = { list.layoutInfo.totalItemsCount - lines.size }, label = "Find in the log") }
-                    items(lines.size) { index ->
-                        val line = lines[index]
-                        val isError = "##[error]" in line
-                        SelectionContainer {
-                            CodeText(
-                                AnnotatedString(line),
-                                indentation = line.length - line.trimStart().length,
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(
-                                        when {
-                                            index == search.current -> MaterialTheme.colorScheme.primaryContainer
-                                            isError -> LocalStateColors.current.closed.copy(alpha = 0.15f)
-                                            else -> MaterialTheme.colorScheme.surface
-                                        },
-                                    )
-                                    .padding(horizontal = 12.dp),
-                            )
+                    item(key = "log-search") {
+                        LineSearchField(search, label = "Find in the log") { line ->
+                            lines[line].group?.let { open = open + it }
+                            wanted = line
+                        }
+                    }
+                    items(visible.size, key = { "log-${visible[it]}" }) { position ->
+                        val index = visible[position]
+                        LogLine(lines[index], isOpen = index in open, isFound = index == search.current) {
+                            open = if (index in open) open - index else open + index
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** One line of a log: the heading of a group, which folds it, or a line in the colour of what the runner marked it as. */
+@Composable
+private fun LogLine(line: JobLog.Line, isOpen: Boolean, isFound: Boolean, onToggle: () -> Unit) {
+    val colors = LocalStateColors.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = logStyle()
+    val found = if (isFound) MaterialTheme.colorScheme.primaryContainer else null
+    if (line.mark == JobLog.Mark.GROUP) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().background(found ?: MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onToggle)
+                .heightIn(min = 40.dp).padding(horizontal = 8.dp),
+        ) {
+            Icon(
+                if (isOpen) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = if (isOpen) "Fold" else "Unfold",
+                tint = muted,
+            )
+            Text(line.text, style = style, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+        }
+        return
+    }
+    val (tint, color) = when (line.mark) {
+        JobLog.Mark.ERROR -> colors.closed.copy(alpha = 0.15f) to MaterialTheme.colorScheme.onSurface
+        JobLog.Mark.WARNING -> colors.pending.copy(alpha = 0.15f) to MaterialTheme.colorScheme.onSurface
+        JobLog.Mark.NOTICE -> null to MaterialTheme.colorScheme.primary
+        JobLog.Mark.DEBUG -> null to muted
+        else -> null to MaterialTheme.colorScheme.onSurface
+    }
+    // A command is shown as it would be typed. The sign is not part of the line, so a search does not count it.
+    val text = buildAnnotatedString {
+        if (line.mark == JobLog.Mark.COMMAND) withStyle(SpanStyle(color = muted)) { append("$ ") }
+        append(line.text)
+    }
+    SelectionContainer {
+        CodeText(
+            text,
+            // The rest of a long line stands two characters in, so it reads as the same line going on.
+            indentation = line.text.length - line.text.trimStart().length + 2,
+            style = style.copy(color = color),
+            modifier = Modifier.fillMaxWidth().background(found ?: tint ?: MaterialTheme.colorScheme.surface)
+                // The lines of a group stand under its heading.
+                .padding(start = if (line.group != null) 24.dp else 12.dp, end = 12.dp),
+        )
     }
 }
 
