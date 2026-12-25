@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The background look runs only while there is a network, and the system wants this to let a job say so. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- To hand a downloaded update to the installer of the system. The person still confirms every install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- No backup: the tokens are sealed with a key that never leaves this device, so a restored
          copy could not be opened anyway, and the account list should not travel without them. -->
     <application
@@ -32,5 +34,13 @@
             android:name=".ReviewRequestJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Lets the installer read a downloaded update, and nothing else of the app. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

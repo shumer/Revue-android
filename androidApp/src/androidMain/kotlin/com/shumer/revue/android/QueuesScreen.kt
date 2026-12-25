@@ -109,6 +109,8 @@ fun QueuesScreen(
             )
         },
         bottomBar = {
+            Column {
+            UpdateNotice(app)
             NavigationBar {
                 for (item in HomeTab.entries) {
                     NavigationBarItem(
@@ -122,6 +124,7 @@ fun QueuesScreen(
                         label = { Text(item.label) },
                     )
                 }
+            }
             }
         },
     ) { padding ->

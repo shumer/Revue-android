@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.shumer.revue.Appearance
 import com.shumer.revue.ReviewRequests
+import com.shumer.revue.UpdateCheck
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.os.Bundle
@@ -121,6 +122,15 @@ private fun AppRoot(app: AppState, target: OpenTarget?, onTargetOpened: () -> Un
                 app.scope.launch { app.checkReviewRequests() }.join()
                 delay(ReviewRequests.INTERVAL)
             }
+        }
+    }
+    // A newer release is looked for a while after launch and then a few times a day, while the app lives.
+    LaunchedEffect(settings.checksForUpdates) {
+        if (!settings.checksForUpdates) return@LaunchedEffect
+        delay(UpdateCheck.FIRST_CHECK_DELAY)
+        while (true) {
+            app.scope.launch { app.updates.check() }.join()
+            delay(UpdateCheck.INTERVAL)
         }
     }
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}

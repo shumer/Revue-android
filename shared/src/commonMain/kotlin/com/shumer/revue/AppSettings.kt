@@ -15,6 +15,8 @@ data class AppSettings(
     val codeFontSize: Int = DEFAULT_CODE_FONT_SIZE,
     /** A notification when a pull request starts waiting for the review of an account. */
     val notifiesReviewRequests: Boolean = true,
+    /** Whether the app looks for a newer release by itself. "Check now" works either way. */
+    val checksForUpdates: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_CODE_FONT_SIZE = 12

@@ -39,6 +39,9 @@ On the emulator:
 /opt/homebrew/share/android-commandlinetools/platform-tools/adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
 
+From version 1.1.0 the app finds a newer release itself and offers to install it (Settings, "Check for
+updates automatically").
+
 An update installs over the previous build and keeps the accounts, as long as both are signed with the same
 key. Tokens are encrypted with a key in the Android Keystore of the device, so they do not survive a
 reinstall after an uninstall, or a move to another phone: add the account again there.

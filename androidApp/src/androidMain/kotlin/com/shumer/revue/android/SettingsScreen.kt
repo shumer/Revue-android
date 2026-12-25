@@ -20,11 +20,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.shumer.revue.Appearance
 import com.shumer.revue.AppSettings
 import com.shumer.revue.ErrorText
+import kotlinx.coroutines.launch
 
 /** The theme, the size of code, and the notification about review requests. */
 @Composable
 fun SettingsScreen(app: AppState, onBack: () -> Unit) {
     val settings by app.settings.settings.collectAsState()
+    val updates by app.updates.state.collectAsState()
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(Notifications.isAllowed(context)) }
     // The person may have switched notifications on or off in the system settings meanwhile.
@@ -91,7 +93,32 @@ fun SettingsScreen(app: AppState, onBack: () -> Unit) {
             }
             app.reviewRequests.error?.let { ErrorNotice("The last look at the review queues failed. ${ErrorText.describe(it)}") }
 
-            Text("Revue ${BuildInfo.version(context)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Check for updates automatically", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Revue looks at its releases on GitHub shortly after it starts and every six hours. Nothing is downloaded until you tap Install.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.checksForUpdates, onCheckedChange = { on -> app.settings.update { it.copy(checksForUpdates = on) } })
+            }
+            UpdateNotice(app)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { app.scope.launch { app.updates.check() } }, enabled = !updates.isBusy) { Text("Check now") }
+                Text(
+                    when {
+                        updates.isChecking -> "Checking..."
+                        updates.isChecked && updates.available == null && updates.error == null -> "Revue ${BuildInfo.version(context)} is the latest version."
+                        else -> "Revue ${BuildInfo.version(context)}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // With an update on offer the notice above already says what went wrong.
+            updates.error?.takeIf { updates.available == null }?.let { ErrorNotice("The check for updates failed. ${ErrorText.describe(it)}") }
         }
     }
 }

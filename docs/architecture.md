@@ -202,6 +202,12 @@ and are used from the main thread only.
   account and the pull request in its intent; `MainActivity` is `singleTop`, reads them in `onCreate` and
   `onNewIntent`, and `AppRoot` switches the account and opens the pull request. The token is never part of
   an intent or a notification.
+- **Updates.** `UpdateCheck` in `shared` decides which release counts and `SemanticVersion` compares
+  versions; `UpdateStore` reads `releases/latest` of `shumer/Revue-android` with a client that has no token,
+  and gives the bytes of the APK to an installer it is constructed with. On Android that is `Updater`: it
+  writes the file into `cache/updates`, checks the package name and the version in it, and opens the system
+  installer through a `FileProvider` that exposes that one folder. `AppRoot` runs the look 30 seconds after
+  launch and every six hours. `UpdateNotice` is the one row shown in the queues and in the settings.
 - `KeepCurrent` reads a list when its screen is shown, when the app comes back to the front and every
   minute while it stays there; it stops for a screen under another one and for an app in the background.
 - `LocalCodeFontSize` carries the size chosen in the settings to `codeStyle()`, which every file, diff,

@@ -222,6 +222,22 @@ Opened from the account sheet.
   queue is watched. Android asks once whether Revue may send notifications; when they are switched off for
   it in the system settings, this screen says so.
 
+## Updates
+
+Revue updates itself from the releases of `shumer/Revue-android`.
+
+- It looks for a newer release 30 seconds after it starts and every six hours while it runs, unless "Check
+  for updates automatically" in the settings is off. "Check now" there looks at once. The look needs no
+  account and no token.
+- A release counts when it is published, not a pre-release, has `Revue-<version>.apk` attached and a
+  version above the running one, compared by number (0.10 is newer than 0.9).
+- A newer release shows as "Version X is available" above the bar at the bottom of the queues and in the
+  settings, with "What's new" (the release page) and "Install". Nothing is downloaded before that tap.
+- "Install" downloads the APK, checks that it is Revue at the promised version, and hands it to the
+  installer of the system, which asks before it updates. The first time Android asks to allow installs
+  from Revue. Android refuses a build signed with another key than the installed copy. The accounts stay.
+- A check or a download that failed says why, in the settings and next to "Install".
+
 ## Appearance
 
 Light and dark, following the phone unless the settings say otherwise. English only.
@@ -233,8 +249,6 @@ Parts of the Mac app that were left out on purpose:
 - **Review with Claude**: it works on a local clone with the Claude command line tool, and a phone has
   neither.
 - **Keyboard shortcuts and the side column of a wide window**: there is no keyboard and one column.
-- **Self-update**: the Mac app replaces itself from a zip. Android installs an APK through the system
-  installer, so a new version is installed by hand from the releases of the repository.
 - **Quick open** as a panel of its own: the search field of the Repositories tab does the same job (stars
   on top, search on GitHub, "owner/name#12" and the address of a pull request).
 - **The choice of a code font**: Android has one monospaced font; the size can be chosen.

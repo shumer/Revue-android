@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import com.shumer.revue.ReviewRequestWatcher
 import com.shumer.revue.ReviewRequests
 import com.shumer.revue.SettingsStore
+import com.shumer.revue.UpdateStore
 
 /** Everything that outlives a screen: the accounts, the lists already loaded, the scope loads run in. */
 class AppState private constructor(context: Context) {
@@ -38,6 +39,11 @@ class AppState private constructor(context: Context) {
     val reviewRequests = ReviewRequestWatcher(PrivateFile(File(context.filesDir, "review-requests.json")))
     private val looking = Mutex()
     private val appContext = context.applicationContext
+
+    /** Without a token: the repository of the app is public, and the check should not depend on an account. */
+    val updates = UpdateStore(BuildInfo.version(context), GitHubClient(token = null, transport = transport)) { update, bytes ->
+        Updater.install(appContext, update, bytes)
+    }
 
     /** Looks at the review queue of every account and announces what is new, when the settings ask for it. */
     suspend fun checkReviewRequests() {
