@@ -396,7 +396,8 @@ started with `./gradlew :desktopApp:run`.
 - **The installer.** `./gradlew :desktopApp:packageMsi` writes `Revue-<VERSION>.msi` through `jpackage`
   (`nativeDistributions` in the build file). It carries its own Java, the one of the JDK that built it,
   with the modules `suggestRuntimeModules` found, so the JDK has to be an x64 one. It installs for the
-  person, not the machine, so no administrator is asked for, and puts Revue into the Start menu and on
+  person, not the machine, so no administrator is asked for, into `%LOCALAPPDATA%\RevueApp` (not `Revue`,
+  the default, which is the folder of the accounts and the tokens), and puts Revue into the Start menu and on
   the desktop. `upgradeUuid` never changes: it is how Windows knows that a newer installer replaces an
   older one. The installer is not signed, so Windows warns before it runs. The workflow
   `.github/workflows/windows.yml` runs the tests of the module and builds the installer on

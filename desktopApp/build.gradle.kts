@@ -53,6 +53,9 @@ compose.desktop {
             windows {
                 // Installed for the person, not the machine, so no administrator is asked for.
                 perUserInstall = true
+                // A folder of its own in the local data of the person. Not `Revue`, the default: that folder
+                // holds the accounts and the tokens of the app. One name only, the packager joins a path.
+                installationPath = "RevueApp"
                 // What the shortcut, the list of programs and the installed app show.
                 iconFile.set(project.file("icon.ico"))
                 menu = true
