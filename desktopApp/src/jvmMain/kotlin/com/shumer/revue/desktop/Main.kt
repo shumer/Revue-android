@@ -9,7 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -47,6 +49,8 @@ private fun ApplicationScope.App(asked: AtomicReference<() -> Unit>) {
     val app = remember { AppState(platform) }
     val notifier = platform.notifier
     val backHandlers = remember { BackHandlers() }
+    // What the keys of the window do besides going back. The root fills it in for the account on show.
+    val commands = remember { mutableMapOf<Command, () -> Unit>() }
     // The icon of the Mac app, so the two are told apart from other apps and not from each other.
     val iconFile = remember { object {}.javaClass.getResource("/icon.png")!! }
     val icon = remember { BitmapPainter(Image.makeFromEncoded(iconFile.readBytes()).toComposeImageBitmap()) }
@@ -98,8 +102,16 @@ private fun ApplicationScope.App(asked: AtomicReference<() -> Unit>) {
         title = "Revue",
         icon = icon,
         state = windowState,
-        // Escape is the way back of a desktop. A field or a dialog that wants the key gets it first.
-        onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && backHandlers.back() },
+        // A field or a dialog that wants the key gets it first. Going back asks the screens, the rest asks
+        // whatever the root has registered for it.
+        onKeyEvent = { event ->
+            val asked = if (event.type == KeyEventType.KeyDown) command(event.key, event.isCtrlPressed, event.isAltPressed, event.isShiftPressed) else null
+            when (asked) {
+                null -> false
+                Command.BACK -> backHandlers.back()
+                else -> commands[asked]?.let { it() } != null
+            }
+        },
     ) {
         val ui = remember { WindowsPlatformUi(window, notifier, backHandlers) }
         LaunchedEffect(window) {
@@ -113,6 +125,6 @@ private fun ApplicationScope.App(asked: AtomicReference<() -> Unit>) {
             windowState.isMinimized = false
             window.toFront()
         }
-        RevueApp(app, ui, target = null, onTargetOpened = {}, root = { DesktopRoot(app, notifier.target) { notifier.target = null } })
+        RevueApp(app, ui, target = null, onTargetOpened = {}, root = { DesktopRoot(app, commands, notifier.target) { notifier.target = null } })
     }
 }

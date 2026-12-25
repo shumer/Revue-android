@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,15 +73,15 @@ private const val DESKTOP_SCALE = 0.88f
  * chosen there, and next to it what was opened from the list. The lists and the screens are the ones of `ui`.
  */
 @Composable
-fun DesktopRoot(app: AppState, target: OpenTarget?, onTargetOpened: () -> Unit) {
+fun DesktopRoot(app: AppState, commands: MutableMap<Command, () -> Unit>, target: OpenTarget?, onTargetOpened: () -> Unit) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density * DESKTOP_SCALE, density.fontScale)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Columns(app, target, onTargetOpened) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Columns(app, commands, target, onTargetOpened) }
     }
 }
 
 @Composable
-private fun Columns(app: AppState, target: OpenTarget?, onTargetOpened: () -> Unit) {
+private fun Columns(app: AppState, commands: MutableMap<Command, () -> Unit>, target: OpenTarget?, onTargetOpened: () -> Unit) {
     val snapshot by app.accounts.state.collectAsState()
     val account = snapshot.selected
     BackgroundWork(app)
@@ -103,6 +104,12 @@ private fun Columns(app: AppState, target: OpenTarget?, onTargetOpened: () -> Un
         }
         val listStates = remember { PullRequestQueue.entries.associateWith { LazyListState() } }
         LocalPlatformUi.current.BackHandler(enabled = navigation.stack.isNotEmpty()) { navigation.back() }
+        // The keys act on the account on show: its list and its right part.
+        DisposableEffect(navigation) {
+            commands[Command.RELOAD] = { navigation.tab.queue?.let { app.scope.launch { app.queue(account, it).reload() } } }
+            commands[Command.SETTINGS] = { navigation.show(Screen.Settings) }
+            onDispose { commands.clear() }
+        }
         Row(Modifier.fillMaxSize()) {
             SidePanel(app, snapshot, account, navigation, Modifier.width(240.dp).fillMaxHeight())
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
