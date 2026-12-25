@@ -2,8 +2,10 @@ package com.shumer.revue.desktop
 
 import com.shumer.revue.PullRequestRef
 import com.shumer.revue.ui.HomeTab
+import com.shumer.revue.ui.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NavigationTest {
@@ -16,12 +18,13 @@ class NavigationTest {
     fun itStartsAtTheReviewQueueWithNothingOpen() {
         assertEquals(HomeTab.REVIEW, navigation.tab)
         assertTrue(navigation.stack.isEmpty())
+        assertNull(navigation.openedFromList)
     }
 
     @Test
     fun whatIsOpenedFromAListStartsTheRightPartOver() {
         navigation.show(first)
-        navigation.push(repository)
+        navigation.stack += repository
 
         navigation.show(second)
 
@@ -29,45 +32,28 @@ class NavigationTest {
     }
 
     @Test
-    fun whatIsOpenedFromAScreenGoesOnTopOfIt() {
+    fun backLeavesTheScreenOnTopAndIsFineWithNothingOpen() {
         navigation.show(repository)
-        navigation.push(first)
+        navigation.stack += first
 
-        assertEquals(listOf(repository, first), navigation.stack)
-    }
-
-    @Test
-    fun closingAScreenClosesTheOnesAboveItToo() {
-        navigation.show(repository)
-        navigation.push(first)
-        navigation.push(second)
-
-        navigation.close(1)
-
+        navigation.back()
         assertEquals(listOf<Screen>(repository), navigation.stack)
+
+        navigation.back()
+        navigation.back()
+        assertTrue(navigation.stack.isEmpty())
     }
 
     @Test
-    fun closingWhenNothingIsOpenOrBelowTheFirstScreenLeavesNothing() {
-        navigation.close(0)
-        navigation.close(-1)
-        assertTrue(navigation.stack.isEmpty())
-
+    fun theRowToMarkIsThePullRequestTheRightPartStartedWith() {
         navigation.show(first)
-        navigation.close(-1)
-        assertTrue(navigation.stack.isEmpty())
-    }
+        navigation.stack += second
+        assertEquals(first.ref, navigation.openedFromList)
 
-    @Test
-    fun aFormGivesWayToWhatItMadeOrOnlyCloses() {
+        // A pull request opened from a repository is not a row of the list on show.
         navigation.show(repository)
-        navigation.push(Screen.NewPullRequest("someone/project"))
-
-        navigation.replace(1, first)
-        assertEquals(listOf(repository, first), navigation.stack)
-
-        navigation.replace(1, null)
-        assertEquals(listOf<Screen>(repository), navigation.stack)
+        navigation.stack += first
+        assertNull(navigation.openedFromList)
     }
 
     @Test

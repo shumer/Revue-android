@@ -2,7 +2,6 @@ package com.shumer.revue.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,89 +37,51 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.shumer.revue.Account
 import com.shumer.revue.AccountSnapshot
-import com.shumer.revue.Appearance
-import com.shumer.revue.CheckRef
-import com.shumer.revue.Loadable
 import com.shumer.revue.Owner
-import com.shumer.revue.PagedStore
 import com.shumer.revue.PullRequestQueue
-import com.shumer.revue.PullRequestRef
-import com.shumer.revue.PullRequestSummary
-import com.shumer.revue.ReviewRequests
-import com.shumer.revue.UpdateCheck
-import com.shumer.revue.ui.AccountSheet
+import com.shumer.revue.ui.AccountList
 import com.shumer.revue.ui.AddAccountScreen
 import com.shumer.revue.ui.AppState
 import com.shumer.revue.ui.Avatar
-import com.shumer.revue.ui.CheckScreen
-import com.shumer.revue.ui.CommitScreen
+import com.shumer.revue.ui.BackgroundWork
 import com.shumer.revue.ui.HomeTab
-import com.shumer.revue.ui.KeepCurrent
-import com.shumer.revue.ui.LocalBothLineNumbers
-import com.shumer.revue.ui.LocalCodeFont
-import com.shumer.revue.ui.LocalCodeFontSize
-import com.shumer.revue.ui.LocalLogFontSize
+import com.shumer.revue.ui.LocalLeavesByArrow
 import com.shumer.revue.ui.LocalPlatformUi
-import com.shumer.revue.ui.LocalScreenActive
 import com.shumer.revue.ui.MessageState
-import com.shumer.revue.ui.NewPullRequestScreen
-import com.shumer.revue.ui.PlatformUi
-import com.shumer.revue.ui.PullRequestRow
-import com.shumer.revue.ui.PullRequestScreen
-import com.shumer.revue.ui.ReleaseFormScreen
-import com.shumer.revue.ui.ReleaseScreen
+import com.shumer.revue.ui.QueueList
 import com.shumer.revue.ui.RepositoriesList
-import com.shumer.revue.ui.RepositoryScreen
-import com.shumer.revue.ui.RevueTheme
-import com.shumer.revue.ui.SettingsScreen
+import com.shumer.revue.ui.Screen
+import com.shumer.revue.ui.ScreenStack
 import com.shumer.revue.ui.UpdateNotice
-import com.shumer.revue.ui.codeFontFamily
-import com.shumer.revue.ui.pagedItems
-import kotlin.time.Clock
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// The root of a wide window: a side panel, a list, and what was opened from the list next to it. The screens
-// are the ones of `ui`. Four things here are copies of what `ui/AppRoot.kt` and `ui/QueuesScreen.kt` keep
-// private, and each goes away when `ui` offers it: the theme and the settings of `RevueApp`, the looks that
-// run in the background, the list of a queue, and the screens of the stack with their `Layer`.
+/** How much smaller everything is drawn than on a phone: its sizes are for a finger, and a mouse is finer. */
+private const val DESKTOP_SCALE = 0.88f
 
-/** Copy of `RevueApp` of `ui`, with the root of a wide window in place of the one of a phone. */
+/**
+ * The root of a wide window, given to `RevueApp` in place of the one of a phone: a side panel, the list
+ * chosen there, and next to it what was opened from the list. The lists and the screens are the ones of `ui`.
+ */
 @Composable
-fun DesktopApp(app: AppState, ui: PlatformUi) {
-    val settings by app.settings.settings.collectAsState()
-    val dark = when (settings.appearance) {
-        Appearance.SYSTEM -> isSystemInDarkTheme()
-        Appearance.LIGHT -> false
-        Appearance.DARK -> true
-    }
-    RevueTheme(dark) {
-        CompositionLocalProvider(
-            LocalPlatformUi provides ui,
-            LocalCodeFontSize provides settings.codeFontSize,
-            LocalLogFontSize provides settings.effectiveLogFontSize,
-            LocalCodeFont provides codeFontFamily(settings.codeFont),
-            LocalBothLineNumbers provides settings.showsBothLineNumbers,
-        ) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { DesktopRoot(app) }
-        }
+fun DesktopRoot(app: AppState) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density * DESKTOP_SCALE, density.fontScale)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Columns(app) }
     }
 }
 
 @Composable
-private fun DesktopRoot(app: AppState) {
+private fun Columns(app: AppState) {
     val snapshot by app.accounts.state.collectAsState()
     val account = snapshot.selected
-    BackgroundLooks(app, snapshot, account != null)
+    BackgroundWork(app)
     if (account == null) {
         AddAccountScreen(app, onBack = null, onSaved = {})
         return
@@ -130,17 +90,20 @@ private fun DesktopRoot(app: AppState) {
     key(account.id) {
         val navigation = remember { Navigation() }
         val listStates = remember { PullRequestQueue.entries.associateWith { LazyListState() } }
-        LocalPlatformUi.current.BackHandler(enabled = navigation.stack.isNotEmpty()) { navigation.close(navigation.stack.lastIndex) }
+        LocalPlatformUi.current.BackHandler(enabled = navigation.stack.isNotEmpty()) { navigation.back() }
         Row(Modifier.fillMaxSize()) {
-            SidePanel(app, snapshot, account, navigation, Modifier.width(230.dp).fillMaxHeight())
+            SidePanel(app, snapshot, account, navigation, Modifier.width(240.dp).fillMaxHeight())
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ListColumn(app, account, navigation, listStates, Modifier.width(430.dp).fillMaxHeight())
+            ListColumn(app, account, navigation, listStates, Modifier.width(440.dp).fillMaxHeight())
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (navigation.stack.isEmpty()) {
                     MessageState("Nothing is open", "Choose a pull request or a repository in the list.", Modifier.fillMaxSize())
                 }
-                Opened(app, account, navigation)
+                // The first screen came from the list, which is still on show, so it has no arrow to leave by.
+                CompositionLocalProvider(LocalLeavesByArrow provides (navigation.stack.size > 1)) {
+                    ScreenStack(app, account, navigation.stack, onStack = { navigation.stack = it })
+                }
             }
         }
     }
@@ -151,7 +114,22 @@ private fun SidePanel(app: AppState, snapshot: AccountSnapshot, account: Account
     var showAccounts by remember { mutableStateOf(false) }
     val waiting by app.reviewRequests.waiting.collectAsState()
     Column(modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SideRow(account.login, selected = false, onClick = { showAccounts = true }) { Avatar(Owner(account.login, account.avatarUrl), 28.dp) }
+        Box {
+            SideRow(account.login, selected = false, onClick = { showAccounts = true }) { Avatar(Owner(account.login, account.avatarUrl), 28.dp) }
+            DropdownMenu(expanded = showAccounts, onDismissRequest = { showAccounts = false }) {
+                AccountList(
+                    app, snapshot,
+                    onPicked = { showAccounts = false },
+                    onAddAccount = {
+                        showAccounts = false
+                        navigation.show(Screen.AddAccount)
+                    },
+                    // The settings have their own row in this panel.
+                    onSettings = null,
+                    modifier = Modifier.width(360.dp),
+                )
+            }
+        }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
         for (tab in HomeTab.entries) {
             // How many wait for a review, as of the last look at the queue.
@@ -163,14 +141,6 @@ private fun SidePanel(app: AppState, snapshot: AccountSnapshot, account: Account
         SideRow("Settings", selected = navigation.stack.lastOrNull() == Screen.Settings, onClick = { navigation.show(Screen.Settings) }) {
             SideIcon(Icons.Default.Settings)
         }
-    }
-    if (showAccounts) {
-        AccountSheet(
-            app, snapshot,
-            onDismiss = { showAccounts = false },
-            onAddAccount = { navigation.show(Screen.AddAccount) },
-            onSettings = { navigation.show(Screen.Settings) },
-        )
     }
 }
 
@@ -232,140 +202,12 @@ private fun ListColumn(
         } else {
             // Keyed, so each queue keeps its own state and its own look that keeps it current.
             key(queue) {
-                QueueList(app, app.queue(account, queue), queue, listStates.getValue(queue), onOpen = { navigation.show(Screen.PullRequest(it)) })
-            }
-        }
-    }
-}
-
-/** Copy of the private `QueueList` of `ui`, without the pull gesture a mouse does not have. */
-@Composable
-private fun QueueList(
-    app: AppState,
-    store: PagedStore<PullRequestSummary>,
-    queue: PullRequestQueue,
-    listState: LazyListState,
-    onOpen: (PullRequestRef) -> Unit,
-) {
-    val state by store.state.collectAsState()
-    val now = remember(state.items) { Clock.System.now() }
-
-    // A list seen for the first time loads; one that is already there is read again quietly.
-    KeepCurrent(store) { app.scope.launch { if (store.state.value.first is Loadable.Idle) store.reload() else store.refresh() }.join() }
-
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-        pagedItems(
-            state = state,
-            key = { "${it.ref.repository}#${it.ref.number}" },
-            failure = "Could not load the list",
-            onReload = { app.scope.launch { store.reload() } },
-            onLoadMore = { app.scope.launch { store.loadMore() } },
-            empty = {
-                MessageState(
-                    title = if (queue == PullRequestQueue.REVIEW_REQUESTED) "Nothing is waiting for your review" else "You have no open pull requests",
-                    // SSO hides pull requests without an error, so an empty queue has to say that it can be the reason.
-                    text = "Pull requests of an organization stay hidden until the token is authorized for its single sign-on.",
-                    modifier = Modifier.fillParentMaxSize(),
+                QueueList(
+                    app, app.queue(account, queue), queue, listStates.getValue(queue),
+                    onOpen = { navigation.show(Screen.PullRequest(it)) },
+                    selected = navigation.openedFromList,
                 )
-            },
-        ) { item ->
-            PullRequestRow(item, now, onClick = { onOpen(item.ref) })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-    }
-}
-
-/**
- * Copy of the stack of screens of `AppRoot` of `ui`, drawn in the right part of the window. Every screen
- * stays composed and only the one on top is shown, so going back finds a screen as it was left.
- */
-@Composable
-private fun Opened(app: AppState, account: Account, navigation: Navigation) {
-    navigation.stack.forEachIndexed { index, screen ->
-        key(index, screen) {
-            Layer(visible = index == navigation.stack.lastIndex) {
-                val back = { navigation.close(index) }
-                when (screen) {
-                    Screen.AddAccount -> AddAccountScreen(app, onBack = back, onSaved = { navigation.close(0) })
-                    is Screen.PullRequest -> PullRequestScreen(
-                        app, account, screen.ref, onBack = back,
-                        onOpenCommit = { navigation.push(Screen.Commit(it)) },
-                        onOpenCheck = { navigation.push(Screen.Check(CheckRef(screen.ref.repository, it.id, it.isActionsJob))) },
-                    )
-                    is Screen.Check -> CheckScreen(app, account, screen.ref, onBack = back)
-                    is Screen.Release -> ReleaseScreen(
-                        app, account, screen.repository, screen.id, onBack = back,
-                        onEdit = { navigation.push(Screen.ReleaseForm(screen.repository, it)) },
-                        onOpenCheck = { navigation.push(Screen.Check(CheckRef(screen.repository, it.id, it.isActionsJob))) },
-                    )
-                    is Screen.ReleaseForm -> ReleaseFormScreen(
-                        app, account, screen.repository, screen.editing, onBack = back,
-                        // A new release opens in place of the form; a changed one is the screen under it, which reads it again.
-                        onSaved = { navigation.replace(index, Screen.Release(screen.repository, it.id).takeIf { screen.editing == null }) },
-                    )
-                    is Screen.Repository -> RepositoryScreen(
-                        app, account, screen.fullName,
-                        onBack = back,
-                        onOpenRepository = { navigation.push(Screen.Repository(it)) },
-                        onOpenCommit = { navigation.push(Screen.Commit(it)) },
-                        onOpenPullRequest = { navigation.push(Screen.PullRequest(it)) },
-                        onNewPullRequest = { navigation.push(Screen.NewPullRequest(screen.fullName)) },
-                        onOpenRelease = { navigation.push(Screen.Release(screen.fullName, it.id)) },
-                        onNewRelease = { navigation.push(Screen.ReleaseForm(screen.fullName, null)) },
-                    )
-                    is Screen.Commit -> CommitScreen(app, account, screen.ref, onBack = back)
-                    Screen.Settings -> SettingsScreen(app, onBack = back)
-                    is Screen.NewPullRequest -> NewPullRequestScreen(
-                        app, account, screen.repository,
-                        onBack = back,
-                        // The form gives way to the pull request it made.
-                        onCreated = { navigation.replace(index, Screen.PullRequest(it)) },
-                    )
-                }
             }
         }
-    }
-}
-
-/** Copy of `Layer` of `ui`. A hidden screen is measured but not placed: it draws nothing and takes no clicks. */
-@Composable
-private fun Layer(visible: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalScreenActive provides visible) {
-        Box(
-            Modifier.fillMaxSize().layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                layout(placeable.width, placeable.height) { if (visible) placeable.place(0, 0) }
-            },
-        ) { content() }
-    }
-}
-
-/** Copy of the looks `AppRoot` of `ui` runs while the app lives: the review queues and a newer release. */
-@Composable
-private fun BackgroundLooks(app: AppState, snapshot: AccountSnapshot, hasAccount: Boolean) {
-    val settings by app.settings.settings.collectAsState()
-    val ui = LocalPlatformUi.current
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(snapshot.accounts.map { it.id }, owner) {
-        if (snapshot.accounts.isEmpty()) return@LaunchedEffect
-        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                app.scope.launch { app.checkReviewRequests() }.join()
-                delay(ReviewRequests.INTERVAL)
-            }
-        }
-    }
-    LaunchedEffect(settings.checksForUpdates) {
-        if (!settings.checksForUpdates) return@LaunchedEffect
-        delay(UpdateCheck.FIRST_CHECK_DELAY)
-        while (true) {
-            app.scope.launch { app.updates.check() }.join()
-            delay(UpdateCheck.INTERVAL)
-        }
-    }
-    LaunchedEffect(settings.notifiesReviewRequests, hasAccount) {
-        val wanted = settings.notifiesReviewRequests && hasAccount
-        app.platform.notifier.schedule(wanted)
-        if (wanted && !app.platform.notifier.isAllowed) ui.askForNotifications()
     }
 }

@@ -358,10 +358,13 @@ started with `./gradlew :desktopApp:run`.
 - **`Navigation`** is where the person is: the list chosen in the side panel and the screens of the right
   part, the last one on top. What is opened from a list starts the right part over; what is opened from a
   screen goes on top of it. Another account starts with nothing open.
-- **Copies to remove.** `ui` keeps four things private that the wide root needs, so `DesktopRoot.kt` holds
-  a copy of each, marked as one: the theme and the settings of `RevueApp`, the looks of `AppRoot` that run
-  in the background, the list of a queue, and the screens of the stack with `Layer` and `Screen`. Each
-  goes away when `ui` offers it.
+- **What comes from `ui`.** `DesktopRoot` is the `root` given to `RevueApp`, so the theme and the settings
+  are provided once. `BackgroundWork` runs the looks, `QueueList` is a queue and marks the pull request
+  that is open next to it, `ScreenStack` draws the right part, and `AccountList` is the accounts, shown in
+  a menu under the account. The first screen of the right part has no arrow to leave by
+  (`LocalLeavesByArrow`): the list it came from is still on show. A screen opened on top of it has one.
+- **Density.** Everything is drawn at 0.88 of the size of a phone (`DESKTOP_SCALE`, through `LocalDensity`):
+  the sizes of `ui` are for a finger, and a mouse is finer.
 - **`WindowsPlatform`** is the `Platform` of Windows. The version comes in as the system property
   `revue.version`, which the build sets from `VERSION`. There is no installer and there are no
   notifications yet: `isBuild` says no to every file, so no release counts as an update, and the notifier
