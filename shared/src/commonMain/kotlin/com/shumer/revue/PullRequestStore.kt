@@ -33,6 +33,14 @@ data class PullRequestState(
     /** Null until loaded; the merge form then offers every method and GitHub decides. */
     val mergeSettings: MergeSettings? = null,
     val reviewerCandidates: Loadable<List<Owner>> = Loadable.Idle,
+    /** Assignees, labels, milestone and the rest of the details. Read when the details are opened. */
+    val details: Loadable<PullRequestDetails> = Loadable.Idle,
+    /** The projects the pull request is in. Apart from the details, because a classic token needs a scope of its own for them. */
+    val projects: Loadable<List<String>> = Loadable.Idle,
+    /** The first 100 labels of the repository, for the picker. */
+    val repositoryLabels: Loadable<List<IssueLabel>> = Loadable.Idle,
+    /** The first 100 open milestones of the repository, for the picker. */
+    val milestones: Loadable<List<Milestone>> = Loadable.Idle,
     /** True once the head branch was deleted from here, so the button is not offered twice. */
     val branchDeleted: Boolean = false,
     /** Comments on lines kept for the review. They live only while the pull request is on screen. */
@@ -60,6 +68,22 @@ data class PullRequestState(
 
     /** Who approved and who asked for changes, from the loaded conversation. */
     val verdicts: List<ReviewVerdict> get() = Timeline.verdicts(timeline.orEmpty())
+
+    /**
+     * Who a comment here can mention: the author, the reviewers and everyone who wrote in the
+     * conversation, then the people of the repository once they are loaded.
+     */
+    val mentionPeople: List<Owner> by lazy {
+        val pull = pullRequest.valueOrNull
+        val inPullRequest = listOfNotNull(pull?.user) + pull?.requestedReviewers.orEmpty() +
+            timeline.orEmpty().mapNotNull { (it as? TimelineItem.Entry)?.entry?.author }
+        Mention.people(inPullRequest, reviewerCandidates.valueOrNull.orEmpty(), except = null)
+    }
+
+    /** The newest review Copilot left in the conversation, to scroll to. Null when it has left none. */
+    val lastCopilotReview: TimelineItem? by lazy {
+        timeline.orEmpty().lastOrNull { item -> (item as? TimelineItem.Entry)?.entry?.let { it.reviewId != null && it.author?.shownName == "Copilot" } == true }
+    }
 
     /** The threads a review started, in the order GitHub lists them. */
     fun threads(startedBy: Long): List<ReviewThread> = allThreads.filter { it.reviewId == startedBy }
@@ -348,6 +372,58 @@ class PullRequestStore(val ref: PullRequestRef, private val client: GitHubClient
         if (name.isEmpty()) return
         if (send { client.setReviewRequested(requested, listOf(name), ref) } != null) load()
     }
+
+    /** Reads the details, then the projects. Each fails on its own; the pull request stays on screen. */
+    suspend fun loadDetails() {
+        if (current.value.details.valueOrNull == null) current.update { it.copy(details = Loadable.Loading) }
+        val details = loadable { client.details(ref) }
+        current.update { it.copy(details = details) }
+        val projects = loadable { client.projects(ref) }
+        current.update { it.copy(projects = projects) }
+    }
+
+    /** The first 100 labels of the repository, for the picker. Asked once. */
+    suspend fun loadRepositoryLabels() {
+        if (current.value.repositoryLabels.let { it is Loadable.Loaded || it is Loadable.Loading }) return
+        current.update { it.copy(repositoryLabels = Loadable.Loading) }
+        val labels = loadable { client.labels(ref.repository) }
+        current.update { it.copy(repositoryLabels = labels) }
+    }
+
+    /** The first 100 open milestones of the repository, for the picker. Asked once. */
+    suspend fun loadMilestones() {
+        if (current.value.milestones.let { it is Loadable.Loaded || it is Loadable.Loading }) return
+        current.update { it.copy(milestones = Loadable.Loading) }
+        val milestones = loadable { client.milestones(ref.repository) }
+        current.update { it.copy(milestones = milestones) }
+    }
+
+    /** Sends a change to the details and, when GitHub took it, reads them again. A refusal is kept for the screen. */
+    private suspend fun changeDetails(change: suspend () -> Unit) {
+        if (send(change) != null) loadDetails()
+    }
+
+    suspend fun setAssigned(assigned: Boolean, login: String) {
+        val name = login.trim()
+        if (name.isNotEmpty()) changeDetails { client.setAssigned(assigned, listOf(name), ref) }
+    }
+
+    suspend fun setLabel(name: String, isSet: Boolean) {
+        // Without the labels that are set now, sending a list would wipe them.
+        val names = current.value.details.valueOrNull?.labelNames(name, isSet) ?: return
+        changeDetails { client.setLabels(names, ref) }
+    }
+
+    suspend fun setMilestone(milestone: Milestone?) = changeDetails { client.setMilestone(milestone?.number, ref) }
+
+    suspend fun setSubscribed(subscribed: Boolean) {
+        val id = current.value.pullRequest.valueOrNull?.nodeId ?: return
+        changeDetails { client.setSubscribed(subscribed, id) }
+    }
+
+    suspend fun setLocked(locked: Boolean) = changeDetails { client.setLocked(locked, ref) }
+
+    suspend fun setMaintainerCanModify(allowed: Boolean) = changeDetails { client.setMaintainerCanModify(allowed, ref) }
 
     /** Asks Copilot for a review. GitHub spends the Copilot quota of the person on it. */
     suspend fun requestCopilotReview(effort: CopilotEffort) {

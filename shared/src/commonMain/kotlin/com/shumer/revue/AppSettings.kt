@@ -1,0 +1,54 @@
+package com.shumer.revue
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+
+enum class Appearance(val title: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+/** What the person chose in the settings. Every field has a default, so a file written by an older version still reads. */
+@Serializable
+data class AppSettings(
+    val appearance: Appearance = Appearance.SYSTEM,
+    /** In scaled pixels, for files, diffs, blame and logs. */
+    val codeFontSize: Int = DEFAULT_CODE_FONT_SIZE,
+    /** A notification when a pull request starts waiting for the review of an account. */
+    val notifiesReviewRequests: Boolean = true,
+) {
+    companion object {
+        const val DEFAULT_CODE_FONT_SIZE = 12
+        val CODE_FONT_SIZES = 9..24
+
+        fun clamped(size: Int): Int = size.coerceIn(CODE_FONT_SIZES)
+    }
+}
+
+/** The settings, kept in a file. A file that cannot be read gives the defaults and says why. */
+class SettingsStore(private val file: TextFile) {
+    /** Why the settings could not be read or saved. The screen shows it. */
+    var error: Throwable? = null
+        private set
+
+    private val current = MutableStateFlow(
+        try {
+            file.read()?.let { GitHubClient.json.decodeFromString(AppSettings.serializer(), it) }?.let { it.copy(codeFontSize = AppSettings.clamped(it.codeFontSize)) } ?: AppSettings()
+        } catch (e: Exception) {
+            error = e
+            AppSettings()
+        },
+    )
+    val settings: StateFlow<AppSettings> = current.asStateFlow()
+
+    fun update(change: (AppSettings) -> AppSettings) {
+        val next = change(current.value).let { it.copy(codeFontSize = AppSettings.clamped(it.codeFontSize)) }
+        current.value = next
+        error = try {
+            file.write(GitHubClient.json.encodeToString(AppSettings.serializer(), next))
+            null
+        } catch (e: Exception) {
+            // The choice still holds until the app is closed, and the screen says it was not saved.
+            e
+        }
+    }
+}

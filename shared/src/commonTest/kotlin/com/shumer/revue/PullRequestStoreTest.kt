@@ -3,6 +3,7 @@ package com.shumer.revue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -569,5 +570,131 @@ class PullRequestStoreTest {
         assertEquals("Copilot", Owner("copilot-pull-request-reviewer").shownName)
         assertEquals("mona", Owner("mona").shownName)
         assertEquals("ghost", (null as Owner?).shownName)
+    }
+
+    private fun details(labels: String = """{"name": "bug", "color": "ff0000"}""", subscription: String = "SUBSCRIBED", locked: Boolean = false) = Reply(
+        body = """{"data": {"repository": {"pullRequest": {"locked": $locked, "maintainerCanModify": true, "isCrossRepository": true, "viewerDidAuthor": false,
+            "viewerCanSubscribe": true, "viewerSubscription": "$subscription", "milestone": {"number": 3, "title": "1.0"},
+            "assignees": {"nodes": [{"login": "ann", "avatarUrl": "https://a/ann"}]}, "labels": {"nodes": [$labels]},
+            "participants": {"nodes": [{"login": "ann"}, {"login": "octo"}]},
+            "closingIssuesReferences": {"nodes": [{"number": 5, "title": "Pager", "url": "https://github.com/octo/revue/issues/5", "state": "OPEN"}]}}}}}""",
+    )
+
+    private val projects = Reply(body = """{"data": {"repository": {"pullRequest": {"projectItems": {"nodes": [{"project": {"title": "Roadmap"}}, {"project": null}]}}}}}""")
+
+    @Test
+    fun detailsAreReadInOneRequestAndTheProjectsFailOnTheirOwn() = runTest {
+        val refused = Reply(body = """{"errors": [{"message": "Your token has not been granted the required scopes: read:project"}]}""")
+        val transport = StubTransport.sequences("/graphql" to listOf(details(), refused, details(), projects))
+        val store = store(transport)
+        store.loadDetails()
+
+        val loaded = store.state.value.details.valueOrNull!!
+        assertEquals(listOf(Owner("ann", "https://a/ann")), loaded.assignees)
+        assertEquals(listOf(IssueLabel("bug", "ff0000")), loaded.labels)
+        assertEquals(Milestone(3, "1.0"), loaded.milestone)
+        assertEquals(listOf("ann", "octo"), loaded.participants.map { it.login })
+        assertEquals(listOf(5), loaded.closingIssues.map { it.number })
+        assertTrue(loaded.isSubscribed && loaded.canSubscribe && loaded.isFromFork && loaded.maintainerCanModify)
+        assertFalse(loaded.isLocked || loaded.isOwn)
+        assertIs<Loadable.Failed>(store.state.value.projects)
+        assertEquals(7, transport.requests.first().json["variables"].let { (it as kotlinx.serialization.json.JsonObject)["number"].toString().toInt() })
+
+        store.loadDetails()
+        assertEquals(listOf("Roadmap"), store.state.value.projects.valueOrNull)
+    }
+
+    @Test
+    fun aPullRequestTheTokenCannotSeeFailsTheDetailsOnly() = runTest {
+        val hidden = Reply(body = """{"data": {"repository": null}}""")
+        val store = store(StubTransport.sequences("/graphql" to listOf(hidden, hidden)))
+        store.loadDetails()
+        assertEquals(GitHubError.Http(404, null), (store.state.value.details as Loadable.Failed).error)
+        assertIs<Loadable.Failed>(store.state.value.projects)
+        assertEquals(Loadable.Idle, store.state.value.pullRequest)
+    }
+
+    @Test
+    fun everyChangeOfTheDetailsIsSentAndTheDetailsAreReadAgain() = runTest {
+        val subscribed = Reply(body = """{"data": {"change": {"subscribable": {"viewerSubscription": "UNSUBSCRIBED"}}}}""")
+        val transport = replies(
+            // Threads and Copilot of the first load, the details and projects, then one pair after every change, with the subscription between.
+            "/graphql" to listOf(Reply(body = threadsJson()), Reply(body = noCopilot), details(), projects) +
+                List(4) { listOf(details(), projects) }.flatten() + listOf(subscribed, details(subscription = "UNSUBSCRIBED"), projects) +
+                List(2) { listOf(details(), projects) }.flatten(),
+            "/repos/octo/revue/issues/7/assignees" to listOf(Reply(status = 201)),
+            "/repos/octo/revue/issues/7/labels" to listOf(Reply(body = "[]")),
+            "/repos/octo/revue/issues/7" to listOf(Reply(body = "{}")),
+            "/repos/octo/revue/issues/7/lock" to listOf(Reply(status = 204, body = "")),
+        )
+        val store = store(transport)
+        store.load()
+        store.loadDetails()
+        fun last() = transport.requests.last { !it.path.endsWith("/graphql") }
+
+        store.setAssigned(true, " octo ")
+        assertEquals(listOf("POST", """{"assignees":["octo"]}"""), listOf(last().method, last().body))
+        store.setAssigned(false, "ann")
+        assertEquals("DELETE", last().method)
+        store.setAssigned(true, "  ")
+
+        store.setLabel("ui", true)
+        assertEquals(listOf("PUT", """{"labels":["bug","ui"]}"""), listOf(last().method, last().body))
+        store.setLabel("bug", false)
+        assertEquals("""{"labels":[]}""", last().body)
+
+        store.setSubscribed(false)
+        val mutation = transport.requests.last { it.body.orEmpty().contains("updateSubscription") }
+        assertTrue(mutation.body!!.contains("PR_7") && mutation.body!!.contains("UNSUBSCRIBED"))
+        assertEquals(false, store.state.value.details.valueOrNull?.isSubscribed)
+
+        store.setMilestone(null)
+        assertEquals(listOf("PATCH", """{"milestone":null}"""), listOf(last().method, last().body))
+        store.setLocked(true)
+        assertEquals(listOf("PUT", "/repos/octo/revue/issues/7/lock"), listOf(last().method, last().path))
+        assertNull(store.state.value.actionError)
+    }
+
+    @Test
+    fun aRefusedChangeOfTheDetailsIsShownAndLabelsNeedTheDetailsFirst() = runTest {
+        val transport = replies(
+            "/graphql" to listOf(Reply(body = threadsJson()), Reply(body = noCopilot), details(), projects),
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson()), Reply(status = 403, body = """{"message": "Must have admin rights"}""")),
+            "/repos/octo/revue/labels" to listOf(Reply(body = """[{"name": "bug", "color": "ff0000"}]"""), Reply(status = 500)),
+            "/repos/octo/revue/milestones" to listOf(Reply(status = 404, body = "{}")),
+        )
+        val store = store(transport)
+        // Without the labels that are set now, a list would wipe them: nothing is sent.
+        store.setLabel("ui", true)
+        assertTrue(transport.requests.isEmpty())
+
+        store.load()
+        store.loadDetails()
+        val before = transport.requests.count { it.path.endsWith("/graphql") }
+        store.setMaintainerCanModify(false)
+        assertEquals("""{"maintainer_can_modify":false}""", transport.requests.last().body)
+        assertIs<GitHubError>(store.state.value.actionError)
+        assertEquals(before, transport.requests.count { it.path.endsWith("/graphql") })
+
+        store.loadRepositoryLabels()
+        store.loadRepositoryLabels()
+        assertEquals(listOf("bug"), store.state.value.repositoryLabels.valueOrNull?.map { it.name })
+        assertEquals(1, transport.requests.count { it.path.endsWith("/labels") })
+        store.loadMilestones()
+        assertIs<Loadable.Failed>(store.state.value.milestones)
+    }
+
+    @Test
+    fun mentionsOfferThePeopleOfThePullRequestBeforeTheRepository() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson(""", "requested_reviewers": [{"login": "ann"}]"""))),
+            "/repos/octo/revue/issues/7/comments" to listOf(Reply(body = """[{"id": 1, "user": {"login": "bob"}, "body": "Hi", "created_at": "2026-12-01T11:00:00Z", "html_url": "https://github.com/c/1"}]""")),
+            "/repos/octo/revue/assignees" to listOf(Reply(body = """[{"login": "ANN"}, {"login": "zed"}]""")),
+        )
+        val store = store(transport)
+        store.load()
+        assertEquals(listOf("octo", "ann", "bob"), store.state.value.mentionPeople.map { it.login })
+        store.loadReviewerCandidates()
+        assertEquals(listOf("octo", "ann", "bob", "zed"), store.state.value.mentionPeople.map { it.login })
     }
 }
