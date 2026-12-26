@@ -184,7 +184,6 @@ data class BrowserState(
     val repository: Loadable<Repository> = Loadable.Idle,
     /** The branch on screen. Empty until the repository said its default branch. */
     val ref: String = "",
-    val branches: List<Branch> = emptyList(),
     val tree: Loadable<RepositoryTree> = Loadable.Idle,
     /** The open file, or null while a folder is looked at. */
     val filePath: String? = null,
@@ -195,7 +194,7 @@ data class BrowserState(
     val readme: Loadable<String> = Loadable.Idle,
 )
 
-/** One repository: its branches, the files of the branch on screen and the open file. */
+/** One repository: the files of the branch on screen and the open file. */
 class RepositoryBrowser(val fullName: String, private val client: GitHubClient) {
     private val current = MutableStateFlow(BrowserState())
     val state: StateFlow<BrowserState> = current.asStateFlow()
@@ -243,19 +242,6 @@ class RepositoryBrowser(val fullName: String, private val client: GitHubClient) 
             else -> Loadable.Idle
         }
         current.update { it.copy(readme = readme) }
-    }
-
-    /** The branch menu is a convenience; the default branch stays usable when this fails. */
-    suspend fun loadBranches() {
-        val branches = try {
-            client.branches(fullName)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Losing this error is right: the menu then offers only the branch on screen.
-            return
-        }
-        current.update { it.copy(branches = branches) }
     }
 
     suspend fun select(ref: String) {

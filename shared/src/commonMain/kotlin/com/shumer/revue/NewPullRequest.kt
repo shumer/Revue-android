@@ -1,8 +1,6 @@
 package com.shumer.revue
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,8 +53,6 @@ data class NewPullRequestState(
     val repositories: Loadable<List<Repository>> = Loadable.Idle,
     val source: Repository? = null,
     val target: Repository? = null,
-    val sourceBranches: Loadable<List<String>> = Loadable.Idle,
-    val targetBranches: Loadable<List<String>> = Loadable.Idle,
     val head: String? = null,
     val base: String? = null,
     override val isSending: Boolean = false,
@@ -80,7 +76,7 @@ class NewPullRequestStore(
     private val current = MutableStateFlow(NewPullRequestState())
     val state: StateFlow<NewPullRequestState> = current.asStateFlow()
 
-    /** Finds the original and the forks, then loads the branches. Changes go from a fork into the original by default. */
+    /** Finds the original and the forks. Changes go from a fork into the original by default. */
     suspend fun load() {
         current.update { it.copy(repositories = Loadable.Loading) }
         try {
@@ -104,25 +100,17 @@ class NewPullRequestStore(
             throw e
         } catch (e: Exception) {
             current.update { it.copy(repositories = Loadable.Failed(e)) }
-            return
-        }
-        coroutineScope {
-            val source = async { loadSourceBranches() }
-            loadTargetBranches()
-            source.await()
         }
     }
 
-    suspend fun selectSource(repository: Repository) {
+    fun selectSource(repository: Repository) {
         if (repository.id == current.value.source?.id) return
         current.update { it.copy(source = repository, head = null) }
-        loadSourceBranches()
     }
 
-    suspend fun selectTarget(repository: Repository) {
+    fun selectTarget(repository: Repository) {
         if (repository.id == current.value.target?.id) return
         current.update { it.copy(target = repository, base = repository.defaultBranch) }
-        loadTargetBranches()
     }
 
     fun selectHead(branch: String) = current.update { it.copy(head = branch) }
@@ -130,29 +118,6 @@ class NewPullRequestStore(
     fun selectBase(branch: String) = current.update { it.copy(base = branch) }
 
     fun clearError() = current.update { it.copy(error = null) }
-
-    private suspend fun loadSourceBranches() {
-        val repository = current.value.source ?: return
-        current.update { it.copy(sourceBranches = Loadable.Loading) }
-        val result = branchNames(repository)
-        if (repository.id == current.value.source?.id) current.update { it.copy(sourceBranches = result) }
-    }
-
-    private suspend fun loadTargetBranches() {
-        val repository = current.value.target ?: return
-        current.update { it.copy(targetBranches = Loadable.Loading) }
-        val result = branchNames(repository)
-        if (repository.id == current.value.target?.id) current.update { it.copy(targetBranches = result) }
-    }
-
-    /** The first 100 branches; a repository with more needs the pull request opened on GitHub. */
-    private suspend fun branchNames(repository: Repository): Loadable<List<String>> = try {
-        Loadable.Loaded(client.branches(repository.fullName).map { it.name })
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Loadable.Failed(e)
-    }
 
     /** Creates the pull request in the target repository and returns where it is, or null when it cannot be or GitHub refused. */
     suspend fun create(title: String, body: String, draft: Boolean): PullRequestRef? {

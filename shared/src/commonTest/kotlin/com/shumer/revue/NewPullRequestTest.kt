@@ -42,8 +42,6 @@ class NewPullRequestTest {
         val transport = StubTransport.sequences(
             "/repos/ann/revue" to listOf(Reply(body = repositoryJson(2, "revue", "ann", """, "parent": ${repositoryJson(1, "revue", "up")}"""))),
             "/repos/octo/revue" to listOf(Reply(status = 404, body = "{}")),
-            "/repos/ann/revue/branches" to listOf(Reply(body = """[{"name": "trunk"}, {"name": "x"}]""")),
-            "/repos/up/revue/branches" to listOf(Reply(body = """[{"name": "trunk"}]""")),
             "/repos/up/revue/pulls" to listOf(Reply(status = 422, body = """{"message": "No commits between trunk and x"}"""), Reply(body = pull)),
         )
         val store = NewPullRequestStore("ann/revue", "octo", client(transport))
@@ -51,7 +49,6 @@ class NewPullRequestTest {
         val state = store.state.value
         assertEquals(listOf("up/revue", "ann/revue"), state.repositories.valueOrNull?.map { it.fullName })
         assertEquals(listOf("ann/revue", "up/revue", "trunk", null), listOf(state.source?.fullName, state.target?.fullName, state.base, state.head))
-        assertEquals(listOf("trunk", "x"), state.sourceBranches.valueOrNull)
 
         // Nothing is sent while a branch or the title is missing.
         assertNull(store.create("T", "", false))
@@ -72,7 +69,6 @@ class NewPullRequestTest {
         // Both sides can be changed: inside the original the branch is sent bare.
         store.selectSource(state.target!!)
         assertNull(store.state.value.head)
-        assertEquals(listOf("trunk"), store.state.value.sourceBranches.valueOrNull)
     }
 
     @Test

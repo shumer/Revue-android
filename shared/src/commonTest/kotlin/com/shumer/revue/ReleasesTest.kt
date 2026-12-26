@@ -99,16 +99,11 @@ class ReleasesTest {
     }
 
     @Test
-    fun theFormOffersTheBranchesAndLivesWithoutThem() = runTest {
+    fun aNewTagWithoutABranchIsLeftToTheDefaultOne() = runTest {
         val transport = StubTransport.sequences(
-            "/repos/octo/revue/branches" to listOf(Reply(body = """[{"name": "main"}, {"name": "develop"}]"""), Reply(status = 404, body = "{}")),
             "/repos/octo/revue/releases" to listOf(Reply(status = 201, body = release(5, "v1"))),
         )
         val store = ReleaseFormStore("octo/revue", editing = null, client(transport))
-        store.loadBranches()
-        assertEquals(listOf("main", "develop"), store.state.value.branches)
-        store.loadBranches()
-        assertEquals(emptyList(), store.state.value.branches)
         // No branch chosen: GitHub makes the tag from the default one.
         store.save("v1", null, "", "", draft = false, prerelease = false)
         assertFalse("target_commitish" in transport.requests.last().json)

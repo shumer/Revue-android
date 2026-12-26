@@ -292,8 +292,9 @@ fun ReleaseScreen(
 /** The form of a new release, or of a change to one. */
 @Composable
 fun ReleaseFormScreen(app: AppState, account: Account, repository: String, editing: Release?, onBack: () -> Unit, onSaved: (Release) -> Unit) {
-    val created = remember(repository, editing?.id, account.id) { runCatching { ReleaseFormStore(repository, editing, app.accounts.client(account)) } }
-    val store = created.getOrNull()
+    val created = remember(repository, editing?.id, account.id) { runCatching { app.accounts.client(account).let { it to ReleaseFormStore(repository, editing, it) } } }
+    val client = created.getOrNull()?.first
+    val store = created.getOrNull()?.second
     val state by (store?.state ?: remember { MutableStateFlow(ReleaseFormState()) }).collectAsState()
     // Typed text lives in memory only; leaving the form drops it.
     var tag by remember { mutableStateOf(editing?.tagName.orEmpty()) }
@@ -315,7 +316,6 @@ fun ReleaseFormScreen(app: AppState, account: Account, repository: String, editi
     LaunchedEffect(store) {
         store?.let {
             app.scope.launch { it.loadTags() }
-            app.scope.launch { it.loadBranches() }
         }
     }
     ScreenBackHandler(onBack)
@@ -333,7 +333,7 @@ fun ReleaseFormScreen(app: AppState, account: Account, repository: String, editi
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
         val failure = created.exceptionOrNull()
-        if (failure != null || store == null) {
+        if (failure != null || store == null || client == null) {
             MessageState("Could not open the form", failure?.let(ErrorText::describe).orEmpty(), modifier)
             return@Scaffold
         }
@@ -349,7 +349,7 @@ fun ReleaseFormScreen(app: AppState, account: Account, repository: String, editi
                 (state.tags as? Loadable.Failed)?.let { ErrorNotice("The tags could not be loaded. ${ErrorText.describe(it.error)}") }
                 if (store.isNewTag(tag)) {
                     Text("The tag is new and is made when the release is published.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (state.branches.isNotEmpty()) Picker("From the default branch", target?.let { "From $it" }, state.branches, { it }, { target = it })
+                    BranchPicker(client, repository, "From the default branch", target, prefix = "From ") { target = it }
                 }
             } else {
                 Text("Tag ${editing.tagName}", style = MaterialTheme.typography.titleMedium)

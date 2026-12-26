@@ -155,7 +155,7 @@ Every call goes through `GitHubClient` (`shared/.../GitHubClient.kt`), a port of
 | Repositories of an owner | `GET /user/repos?affiliation=owner&sort=pushed`, `GET /orgs/{org}/repos?sort=pushed`, 30 a page |
 | Repositories by name | `GET /search/repositories?q={name} in:name fork:true user:{login}` |
 | One repository, with its parent when it is a fork | `GET /repos/{owner}/{name}` |
-| Branches | `GET .../branches`, the first 100 |
+| Branches, by a part of the name | GraphQL `repository.refs(refPrefix: "refs/heads/", query:, first: 50)`; REST cannot search |
 | Files of a branch | `GET .../git/trees/{ref}?recursive=1`, one call, GitHub says when it is cut |
 | A file | `GET .../contents/{path}?ref=`, Base64, at most 1 MB |
 | Blame | GraphQL `object(expression:) { ... on Commit { blame(path:) } }` |
@@ -241,6 +241,11 @@ and are used from the main thread only.
   into folders), the open file (`FileContent`: text, image, binary, too large) and its blame. A load that was
   overtaken by a change of branch or file is dropped. `CommitStore` is one commit, `NewPullRequestStore` the
   form for a new pull request.
+- `BranchSearch` is what a branch picker offers: the first branches, or the ones GitHub finds for the typed
+  text. `update` is called for every change of the text in a coroutine that the next change cancels, and
+  that is the wait of 350 ms between key presses. It is the one store launched by a composable: it lives
+  only while the picker is open. `BranchPicker` in `ui` is the only way to choose a branch, on the
+  repository screen, in the form of a release and on both sides of a new pull request.
 - `CheckStore` is one check: the run, its annotations, and for an Actions job the steps and the log, each
   loading and failing on its own. `JobLog.clean` strips the timestamps and the terminal codes and `errors` finds the error lines.
   `JobLog.parse` turns the cleaned log into lines with a mark (error, warning, notice, command, debug, the

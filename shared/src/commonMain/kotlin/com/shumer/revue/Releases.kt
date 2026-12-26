@@ -169,8 +169,6 @@ suspend fun GitHubClient.releasePage(repository: String, page: Int): Page<Releas
 data class ReleaseFormState(
     /** The first hundred tags of the repository, newest first. */
     val tags: Loadable<List<String>> = Loadable.Idle,
-    /** The branches a new tag can be made from, the first hundred. Empty until they are known, or when they cannot be read. */
-    val branches: List<String> = emptyList(),
     override val isSending: Boolean = false,
     val error: Throwable? = null,
 ) : SendingState<ReleaseFormState> {
@@ -202,16 +200,6 @@ class ReleaseFormStore(
             Loadable.Failed(e)
         }
         current.update { it.copy(tags = tags) }
-    }
-
-    suspend fun loadBranches() {
-        val branches = try {
-            client.branches(repository).map { it.name }
-        } catch (e: GitHubError) {
-            // Without the list the form offers no branch, and GitHub makes a new tag from the default one.
-            emptyList()
-        }
-        current.update { it.copy(branches = branches) }
     }
 
     private suspend fun <Value> send(change: suspend () -> Value): Value? = current.send(change)

@@ -61,7 +61,10 @@ What Revue for Android does today. Updated in the same commit as the feature it 
 
 ## Repository
 
-Opened by a tap on a row. A branch picker (the first 100 branches) and four tabs. The star, reload and
+Opened by a tap on a row. A branch picker and four tabs. The picker is the same wherever a branch is chosen:
+a button with the branch, and a sheet with "Search branches". It shows the first 50 branches and, as you
+type, the ones GitHub finds with that text anywhere in the name, so a branch of a repository with thousands
+is reached by a part of its name. A long name wraps, "No branches match" and an error are said in words. The star, reload and
 "Open on GitHub" are in the bar.
 
 - **Code**: the folders and files of the branch, folders first. "Filter files" turns the list into the files
@@ -86,8 +89,8 @@ Opened by a tap on a row. A branch picker (the first 100 branches) and four tabs
 
 Where the changes come from and where they go, each a repository and a branch, then a title, a description
 and "Create as draft". The repositories offered are the original, the repository on screen when it is a fork,
-and your own fork of it; opened from a fork, the form starts as "fork into original". The first 100 branches
-of each are listed. The form says what is missing. The new pull request opens as soon as GitHub created it;
+and your own fork of it; opened from a fork, the form starts as "fork into original". The branches of each are searched
+on GitHub, as on the repository screen. The form says what is missing. The new pull request opens as soon as GitHub created it;
 if GitHub refuses, its reason is shown and the form keeps what was typed.
 
 ## Commit
@@ -108,7 +111,7 @@ check) and the attached files with their sizes.
   **Delete** and "Open on GitHub". Publishing and deleting ask first: publishing notifies everyone watching
   the repository, and a deleted release is gone for good while its tag stays.
 - **The form**, for a new release or a change: the tag, typed or picked from the newest 100; for a new tag
-  the branch it is made from; a title, a description, Draft and Pre-release. "Generate notes" asks GitHub to
+  the branch it is made from, searched on GitHub; a title, a description, Draft and Pre-release. "Generate notes" asks GitHub to
   write the description from the pull requests merged since the release before, or since a tag you pick.
   Publishing from the form asks first. If GitHub refuses, its reason is shown and the form keeps what was
   typed.

@@ -88,7 +88,6 @@ class RepositoryStoresTest {
             "/repos/octo/revue/git/trees/feature/x" to listOf(Reply(body = """{"tree": [{"path": "README.md", "type": "blob", "size": 6}]}""")),
             "/repos/octo/revue/contents/src/a.kt" to listOf(Reply(body = hello)),
             "/repos/octo/revue/contents/README.md" to listOf(Reply(body = hello)),
-            "/repos/octo/revue/branches" to listOf(Reply(body = """[{"name": "trunk"}, {"name": "feature/x"}]""")),
             "/graphql" to listOf(Reply(body = """{"data": {"repository": {"object": {"blame": {"ranges": []}}}}}""")),
             "/repos/octo/revue/commits" to listOf(Reply(body = "[]")),
         )
@@ -113,8 +112,6 @@ class RepositoryStoresTest {
         browser.loadBlame()
         assertEquals(listOf("Hello"), browser.state.value.blame.valueOrNull?.map { it.text })
 
-        browser.loadBranches()
-        assertEquals(listOf("trunk", "feature/x"), browser.state.value.branches.map { it.name })
         // The open file is not on the other branch, so it is closed.
         browser.select("feature/x")
         assertNull(browser.state.value.filePath)
@@ -140,13 +137,10 @@ class RepositoryStoresTest {
             "/repos/octo/revue" to listOf(Reply(body = repositoryJson(1, "revue"))),
             "/repos/octo/revue/git/trees/trunk" to listOf(missing, Reply(body = treeJson)),
             "/repos/octo/revue/contents/README.md" to listOf(Reply(status = 500, body = "{}")),
-            "/repos/octo/revue/branches" to listOf(missing),
         )
         val browser = RepositoryBrowser("octo/revue", client(transport))
         browser.load()
         assertIs<Loadable.Failed>(browser.state.value.tree)
-        browser.loadBranches()
-        assertTrue(browser.state.value.branches.isEmpty())
         browser.loadTree()
         // A README that cannot be read does not take the list of files with it.
         assertIs<Loadable.Failed>(browser.state.value.readme)

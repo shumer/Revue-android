@@ -37,9 +37,6 @@ data class Repository(
 }
 
 @Serializable
-data class Branch(val name: String)
-
-@Serializable
 data class GitTree(
     val tree: List<Entry>,
     /** True when the repository has more entries than GitHub returns in one answer. */
@@ -124,10 +121,6 @@ suspend fun GitHubClient.searchRepositories(scopes: List<RepositoryScope>, name:
 
 /** One repository, with the repository it was forked from when it is a fork. */
 suspend fun GitHubClient.repository(fullName: String): Repository = get("repos/$fullName", serializer = Repository.serializer()).value
-
-/** The first 100 branches. */
-suspend fun GitHubClient.branches(repository: String): List<Branch> =
-    list("repos/$repository/branches", itemSerializer = Branch.serializer()).items
 
 /** The whole file tree of a branch, tag or commit in one call. */
 suspend fun GitHubClient.tree(repository: String, ref: String): GitTree =

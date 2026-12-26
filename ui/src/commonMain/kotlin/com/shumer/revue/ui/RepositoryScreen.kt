@@ -91,7 +91,6 @@ fun RepositoryScreen(
 
     LaunchedEffect(browser) {
         act { load() }
-        act { loadBranches() }
     }
     fun back() {
         when {
@@ -156,15 +155,8 @@ fun RepositoryScreen(
                         modifier = Modifier.clickable { onOpenRepository(parent.fullName) }.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                // The branch on screen; Code and Commits follow it. The first 100 branches are offered.
-                Picker(
-                    label = "Branch",
-                    value = state.ref,
-                    options = state.branches.map { it.name }.ifEmpty { listOf(state.ref) },
-                    name = { it },
-                    onPick = { act { select(it) } },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                // The branch on screen; Code and Commits follow it.
+                BranchPicker(client, fullName, "Branch", state.ref, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { act { select(it) } }
                 // Four titles do not fit the width of a phone, so the row scrolls.
                 ScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                     for (item in RepositoryTab.entries) {

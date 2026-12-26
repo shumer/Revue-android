@@ -27,10 +27,7 @@ import kotlinx.coroutines.launch
 fun <Option> Picker(label: String, value: String?, options: List<Option>, name: (Option) -> String, onPick: (Option) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        OutlinedButton(onClick = { open = true }, enabled = options.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(value ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Icon(Icons.Default.KeyboardArrowDown, contentDescription = label)
-        }
+        PickerButton(label, value, enabled = options.isNotEmpty()) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (option in options) {
                 DropdownMenuItem(text = { Text(name(option)) }, onClick = {
@@ -42,11 +39,21 @@ fun <Option> Picker(label: String, value: String?, options: List<Option>, name: 
     }
 }
 
+/** The button of a picker: the choice, or what is to be chosen, and an arrow. */
+@Composable
+fun PickerButton(label: String, value: String?, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(value ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Icon(Icons.Default.KeyboardArrowDown, contentDescription = label)
+    }
+}
+
 /** The form for a new pull request: where the changes come from, where they go, a title and a description. */
 @Composable
 fun NewPullRequestScreen(app: AppState, account: Account, repository: String, onBack: () -> Unit, onCreated: (PullRequestRef) -> Unit) {
-    val created = remember(repository, account.id) { runCatching { NewPullRequestStore(repository, account.login, app.accounts.client(account)) } }
-    val store = created.getOrNull()
+    val created = remember(repository, account.id) { runCatching { app.accounts.client(account).let { it to NewPullRequestStore(repository, account.login, it) } } }
+    val client = created.getOrNull()?.first
+    val store = created.getOrNull()?.second
     val state by (store?.state ?: remember { MutableStateFlow(NewPullRequestState()) }).collectAsState()
     // Typed text lives in memory only; leaving the form drops it.
     var title by remember { mutableStateOf("") }
@@ -72,18 +79,18 @@ fun NewPullRequestScreen(app: AppState, account: Account, repository: String, on
             failure != null -> MessageState("Could not load the repository", ErrorText.describe(failure), modifier, action = "Try again".takeIf { store != null }) {
                 store?.let { app.scope.launch { it.load() } }
             }
-            repositories == null || store == null -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            repositories == null || store == null || client == null -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else -> Column(
                 modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp)
                     .sendsOnCtrlEnter(state.problem(title) == null && !state.isSending) { app.scope.launch { store.create(title, body, draft)?.let(onCreated) } },
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Changes from", style = MaterialTheme.typography.labelLarge)
-                Picker("Repository", state.source?.fullName, repositories, { it.fullName }, { app.scope.launch { store.selectSource(it) } })
-                BranchPicker("Branch with the changes", state.head, state.sourceBranches) { store.selectHead(it) }
+                Picker("Repository", state.source?.fullName, repositories, { it.fullName }, { store.selectSource(it) })
+                state.source?.let { BranchPicker(client, it.fullName, "Branch with the changes", state.head) { head -> store.selectHead(head) } }
                 Text("Into", style = MaterialTheme.typography.labelLarge)
-                Picker("Repository", state.target?.fullName, repositories, { it.fullName }, { app.scope.launch { store.selectTarget(it) } })
-                BranchPicker("Branch they go into", state.base, state.targetBranches) { store.selectBase(it) }
+                Picker("Repository", state.target?.fullName, repositories, { it.fullName }, { store.selectTarget(it) })
+                state.target?.let { BranchPicker(client, it.fullName, "Branch they go into", state.base) { base -> store.selectBase(base) } }
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Description") }, minLines = 4, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,13 +115,5 @@ fun NewPullRequestScreen(app: AppState, account: Account, repository: String, on
             text = { Text(ErrorText.describe(error)) },
             confirmButton = { TextButton(onClick = { store?.clearError() }) { Text("OK") } },
         )
-    }
-}
-
-@Composable
-private fun BranchPicker(label: String, value: String?, branches: Loadable<List<String>>, onPick: (String) -> Unit) {
-    when (branches) {
-        is Loadable.Failed -> ErrorNotice("The branches could not be loaded. ${ErrorText.describe(branches.error)}")
-        else -> Picker(if (branches is Loadable.Loaded) label else "Loading the branches", value, branches.valueOrNull.orEmpty(), { it }, onPick)
     }
 }
