@@ -204,6 +204,9 @@ fun PullRequestScreen(app: AppState, account: Account, ref: PullRequestRef, onBa
                     isSending = state.isSending,
                     reply = { text, thread, done -> act { if (reply(text, thread)) done() } },
                     setResolved = { resolved, thread -> act { setResolved(resolved, thread) } },
+                    isOwn = state::isOwn,
+                    edit = { id, text, previous, done -> act { if (edit(id, text, previous)) done() } },
+                    delete = { id -> act { delete(id) } },
                 )
                 when {
                     showing == Showing.Files -> FilesList(
@@ -316,10 +319,16 @@ private fun PullRequestContent(
         }
         item(key = "description") {
             val body = PullRequestBody.withoutRepeatedTitle(pullRequest.body.orEmpty(), pullRequest.title).trim()
-            if (body.isEmpty()) {
-                Text("No description.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // The field holds the description as it was written, not as it is shown.
+            val edit = if (state.isOwn(pullRequest.user)) {
+                TextEdit(pullRequest.body.orEmpty(), save = { text, done -> act { if (editDescription(text)) done() } })
             } else {
-                MarkdownText(body)
+                null
+            }
+            Column {
+                EditableText(body, edit, state.isSending, key = "description") {
+                    Text("No description.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
 

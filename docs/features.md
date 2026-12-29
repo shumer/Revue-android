@@ -193,6 +193,14 @@ Opened by a tap on a row. One column, read from top to bottom:
   people it can name right above the field: the author, the reviewers and everyone who wrote in the
   conversation first, then the first 100 people of the repository. You are not in the list yourself. Typing narrows the list, a tap puts the
   login in. Any other login can still be typed by hand.
+- **Edit** and **Delete...** stand under the comments you wrote, also on lines and in replies, here and on
+  Files changed. Edit turns the text into a field with **Save** and **Cancel**; an empty text cannot be saved,
+  a text that did not change is not sent, and if GitHub refuses, its reason is shown and the text stays in the
+  field. Delete asks first and cannot be undone. The summary of your own review can be edited too, but not
+  deleted: GitHub keeps a submitted review, and editing it leaves its verdict as it is. A review without a
+  summary has nothing to edit. The description has **Edit** when you opened the pull request, and the field
+  holds it as it was written. Texts of other people have no buttons, also where GitHub would let you change
+  them.
 - **Comment and review**: a box for a comment at the bottom, and "Review..." for a review with a summary:
   comment, approve or request changes. Requesting changes needs a summary; a comment review needs a summary
   or at least one pending comment on a line. The sheet says what is missing and how many pending comments go
@@ -280,8 +288,7 @@ Parts of the Mac app that were left out on purpose:
 ## Not built yet
 
 As on the Mac: issues, the GitHub notification inbox, starting a workflow that is not a re-run, editing
-files, editing or deleting a comment, comments on several lines and suggestions, editing the title or the
-description of a pull request, teams as reviewers.
+files, comments on several lines and suggestions, editing the title of a pull request, teams as reviewers.
 
 Only here:
 

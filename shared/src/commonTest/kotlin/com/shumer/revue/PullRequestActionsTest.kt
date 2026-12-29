@@ -151,4 +151,38 @@ class PullRequestActionsTest {
         assertEquals("DELETE", transport.requests.last().method)
         assertEquals(JsonArray(listOf(JsonPrimitive("ann"))), transport.requests.last().json["reviewers"])
     }
+
+    @Test
+    fun everyKindOfTextIsChangedAndDeletedAtItsOwnAddress() = runTest {
+        val refused = Reply(status = 403, body = """{"message": "Not allowed"}""")
+        val transport = StubTransport.sequences(
+            "/repos/octo/revue/issues/comments/5" to listOf(Reply(), Reply(status = 204, body = ""), refused),
+            "/repos/octo/revue/pulls/comments/6" to listOf(Reply(), Reply(status = 204, body = "")),
+            "/repos/octo/revue/pulls/7/reviews/8" to listOf(Reply()),
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson), refused),
+        )
+        val client = client(transport)
+        fun last() = transport.requests.last().let { Triple(it.method, it.path, it.body?.let { _ -> it.json.text("body") }) }
+
+        client.editComment(CommentId.Conversation(5), ref, "New")
+        assertEquals(Triple("PATCH", "/repos/octo/revue/issues/comments/5", "New"), last())
+        client.deleteComment(CommentId.Conversation(5), ref)
+        assertEquals(Triple("DELETE", "/repos/octo/revue/issues/comments/5", null), last())
+        assertEquals(GitHubError.Http(403, "Not allowed"), assertFailsWith<GitHubError> { client.editComment(CommentId.Conversation(5), ref, "Again") })
+
+        client.editComment(CommentId.Line(6), ref, "On a line")
+        assertEquals(Triple("PATCH", "/repos/octo/revue/pulls/comments/6", "On a line"), last())
+        client.deleteComment(CommentId.Line(6), ref)
+        assertEquals(Triple("DELETE", "/repos/octo/revue/pulls/comments/6", null), last())
+
+        // The summary of a review is changed with PUT and is never deleted.
+        client.editComment(CommentId.Review(8), ref, "Summary")
+        assertEquals(Triple("PUT", "/repos/octo/revue/pulls/7/reviews/8", "Summary"), last())
+        assertFalse(CommentId.Review(8).canBeDeleted)
+        assertTrue(CommentId.Conversation(5).canBeDeleted && CommentId.Line(6).canBeDeleted)
+
+        assertEquals(8, client.setDescription("About", ref).number)
+        assertEquals(Triple("PATCH", "/repos/octo/revue/pulls/7", "About"), last())
+        assertFailsWith<GitHubError> { client.setDescription("About", ref) }
+    }
 }

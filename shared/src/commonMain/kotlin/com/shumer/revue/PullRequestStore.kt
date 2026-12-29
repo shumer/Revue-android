@@ -121,6 +121,12 @@ data class PullRequestState(
 
     fun pending(at: DiffAnchor, path: String): List<PendingComment> = pending.filter { it.path == path && it.anchor == at }
 
+    /**
+     * Whether the account that is looking wrote it. Only an own text can be changed or deleted here, also where
+     * GitHub would let a maintainer change the text of somebody else.
+     */
+    fun isOwn(author: Owner?): Boolean = viewer != null && author != null && author.login.equals(viewer, ignoreCase = true)
+
     /** The threads nobody resolved yet. */
     val openThreads: List<ReviewThread> get() = allThreads.filter { !it.isResolved }
 
@@ -312,6 +318,36 @@ class PullRequestStore(val ref: PullRequestRef, private val client: GitHubClient
         val commentId = thread.replies.firstOrNull()?.databaseId
         if (body.isEmpty() || commentId == null || send { client.reply(commentId, ref, body) } == null) return false
         loadThreads()
+        return true
+    }
+
+    /** A comment on a line lives in a thread, the other texts in the conversation. */
+    private suspend fun reload(changed: CommentId) = if (changed is CommentId.Line) loadThreads() else loadConversation()
+
+    /**
+     * Replaces the text of a comment or the summary of a review, which was `previous`. False when the text is
+     * empty or GitHub refused; a text that did not change is not sent.
+     */
+    suspend fun edit(id: CommentId, text: String, previous: String): Boolean {
+        val body = text.trim()
+        if (body.isEmpty()) return false
+        if (body == previous.trim()) return true
+        if (send { client.editComment(id, ref, body) } == null) return false
+        reload(id)
+        return true
+    }
+
+    suspend fun delete(id: CommentId) {
+        if (id.canBeDeleted && send { client.deleteComment(id, ref) } != null) reload(id)
+    }
+
+    /** Replaces the description, under the same rules as [edit]. */
+    suspend fun editDescription(text: String): Boolean {
+        val body = text.trim()
+        if (body.isEmpty()) return false
+        if (body == current.value.pullRequest.valueOrNull?.body.orEmpty().trim()) return true
+        val updated = send { client.setDescription(body, ref) } ?: return false
+        current.update { it.copy(pullRequest = Loadable.Loaded(updated)) }
         return true
     }
 

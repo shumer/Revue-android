@@ -191,6 +191,8 @@ Every call goes through `GitHubClient` (`shared/.../GitHubClient.kt`), a port of
 | Comment | `POST .../issues/{number}/comments` |
 | Review (comment, approve, request changes) | `POST .../pulls/{number}/reviews` with the commit on screen and the pending comments on lines |
 | Reply in a thread | `POST .../pulls/{number}/comments/{id}/replies` |
+| Edit, delete an own comment | `PATCH`/`DELETE .../issues/comments/{id}` and `.../pulls/comments/{id}`, `PUT .../pulls/{number}/reviews/{id}` for the summary of a review, which is never deleted. `CommentId` names which of the three |
+| Edit the description | `PATCH .../pulls/{number}` with `body` |
 | Resolve, unresolve a thread | GraphQL `resolveReviewThread`, `unresolveReviewThread` |
 | Close, reopen | `PATCH .../pulls/{number}` |
 | Draft, ready for review | GraphQL `convertPullRequestToDraft`, `markPullRequestReadyForReview` |

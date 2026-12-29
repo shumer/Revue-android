@@ -45,7 +45,10 @@ data class ReviewThread(
         internal val pullRequestReview: ReviewId? = null,
         /** The part of the diff the comment was written on, up to its line. */
         val diffHunk: String? = null,
-    )
+    ) {
+        /** What to change or delete. Null for a comment GitHub gives no number for. */
+        val commentId: CommentId? get() = databaseId?.let { CommentId.Line(it) }
+    }
 
     /** GraphQL names the avatar in camel case, so this is not the REST `Owner`. */
     @Serializable

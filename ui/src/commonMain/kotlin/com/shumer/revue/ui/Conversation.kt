@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.shumer.revue.CommentId
 import com.shumer.revue.CommitSummary
 import com.shumer.revue.DiffLine
 import com.shumer.revue.DiffParser
@@ -45,12 +46,70 @@ import com.shumer.revue.TimelineEntry
 import com.shumer.revue.TimelineEvent
 import kotlin.time.Instant
 
-/** What a thread can ask the screen to do. `done` is called when GitHub took the reply. */
+/** What a thread or a comment can ask the screen to do. `done` is called when GitHub took the text. */
 class ThreadActions(
     val isSending: Boolean,
     val reply: (text: String, thread: ReviewThread, done: () -> Unit) -> Unit,
     val setResolved: (resolved: Boolean, thread: ReviewThread) -> Unit,
+    /** Whether the account that is looking wrote it. Nothing is, where nothing can be changed. */
+    val isOwn: (author: Owner?) -> Boolean = { false },
+    val edit: (id: CommentId, text: String, previous: String, done: () -> Unit) -> Unit = { _, _, _, _ -> },
+    val delete: (id: CommentId) -> Unit = {},
+) {
+    /** How the author changes a comment. Null for the text of somebody else and for one GitHub gives no number for. */
+    fun textEdit(id: CommentId?, author: Owner?, text: String): TextEdit? {
+        if (id == null || !isOwn(author)) return null
+        return TextEdit(text, save = { new, done -> edit(id, new, text, done) }, delete = if (id.canBeDeleted) ({ delete(id) }) else null)
+    }
+}
+
+/** How the author changes a text. */
+class TextEdit(
+    /** The text as GitHub has it, which the screen may show in another form. */
+    val source: String,
+    /** `done` is called when GitHub took the text; after a refusal it stays in the field. */
+    val save: (text: String, done: () -> Unit) -> Unit,
+    /** Null for a text that cannot be deleted: a description, the summary of a review. */
+    val delete: (() -> Unit)? = null,
 )
+
+/**
+ * A text of the conversation, with Edit and Delete under it when `edit` says how. Edit turns the text into a
+ * field that holds it as it was written.
+ */
+@Composable
+fun EditableText(text: String, edit: TextEdit?, isSending: Boolean, key: Any?, empty: @Composable () -> Unit = {}) {
+    var draft by remember(key) { mutableStateOf<String?>(null) }
+    var deleting by remember(key) { mutableStateOf(false) }
+    val editing = draft
+    if (edit != null && editing != null) {
+        val canSave = editing.isNotBlank() && !isSending
+        val save = { edit.save(editing) { draft = null } }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CommentField(editing, { draft = it }, "Markdown works.", minLines = 3, fieldModifier = Modifier.sendsOnCtrlEnter(canSave, save))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = save, enabled = canSave) { Text("Save") }
+                TextButton(onClick = { draft = null }) { Text("Cancel") }
+            }
+        }
+        return
+    }
+    if (text.isNotBlank()) MarkdownText(text) else empty()
+    if (edit == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { draft = edit.source }) { Text("Edit") }
+        edit.delete?.let { TextButton(onClick = { deleting = true }, enabled = !isSending) { Text("Delete...", color = MaterialTheme.colorScheme.error) } }
+    }
+    if (deleting) {
+        ConfirmDialog(
+            title = "Delete this comment?",
+            text = "It is removed from the pull request for everyone and cannot be restored.",
+            confirm = "Delete comment",
+            onConfirm = { edit.delete?.invoke() },
+            onDismiss = { deleting = false },
+        )
+    }
+}
 
 /** Who wrote something and when, in one line. */
 @Composable
@@ -86,7 +145,7 @@ fun EntryCard(entry: TimelineEntry, threads: List<ReviewThread>, now: Instant, a
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Byline(entry.author, action, color, entry.date, now)
-        if (entry.body.isNotBlank()) MarkdownText(entry.body)
+        EditableText(entry.body, actions.textEdit(entry.editable, entry.author, entry.body), actions.isSending, entry.id)
         for (thread in threads) ThreadCard(thread, now, actions)
     }
 }
@@ -172,7 +231,7 @@ fun ThreadCard(thread: ReviewThread, now: Instant, actions: ThreadActions, showC
         for (comment in thread.replies) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Byline(comment.author?.owner, "", Color.Unspecified, comment.createdAt, now, avatar = 22)
-                MarkdownText(comment.body)
+                EditableText(comment.body, actions.textEdit(comment.commentId, comment.author?.owner, comment.body), actions.isSending, comment.url)
             }
         }
         if (replying) {

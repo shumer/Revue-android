@@ -722,4 +722,118 @@ class PullRequestStoreTest {
         author.load()
         assertEquals(listOf("ann", "bob"), author.state.value.mentionPeople.map { it.login })
     }
+
+    private fun comment(id: Int, body: String, by: String = "viewer") =
+        """{"id": $id, "user": {"login": "$by"}, "body": "$body", "created_at": "2026-12-01T13:00:00Z", "html_url": "https://github.com/c/$id"}"""
+
+    private val refused = Reply(status = 403, body = """{"message": "Not allowed"}""")
+
+    private fun StubTransport.changes() = requests.filter { it.method != "GET" && !it.path.endsWith("/graphql") }
+
+    @Test
+    fun onlyOwnTextsCanBeChangedAndAReviewWithoutASummaryHasNoneToChange() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/issues/7/comments" to listOf(Reply(body = "[${comment(5, "Mine", by = "Viewer")}, ${comment(6, "Theirs", by = "bob")}]")),
+            "/repos/octo/revue/pulls/7/reviews" to listOf(Reply(body = "[${review(8, "APPROVED", by = "viewer")}, ${review(9, "APPROVED", body = "Fine", by = "viewer")}]")),
+            "/graphql" to listOf(Reply(body = threadsJson(thread("T1"))), Reply(body = noCopilot)),
+        )
+        val store = store(transport)
+        store.load()
+        val state = store.state.value
+        val entries = state.timeline.orEmpty().map { (it as TimelineItem.Entry).entry }.associateBy { it.id }
+
+        // The login is compared without case; an unknown author is nobody's own.
+        assertTrue(state.isOwn(entries.getValue("comment-5").author))
+        assertFalse(state.isOwn(entries.getValue("comment-6").author))
+        assertFalse(state.isOwn(null))
+        assertFalse(PullRequestState().isOwn(Owner("viewer")))
+
+        assertEquals(CommentId.Conversation(5), entries.getValue("comment-5").editable)
+        assertNull(entries.getValue("review-8").editable)
+        assertEquals(CommentId.Review(9), entries.getValue("review-9").editable)
+        assertEquals(8, entries.getValue("review-8").reviewId)
+        assertEquals(CommentId.Line(11), state.openThreads.single().replies.single().commentId)
+        assertNull(ReviewThread.Comment(body = "x", createdAt = Instant.fromEpochSeconds(0), url = "u").commentId)
+    }
+
+    @Test
+    fun anEditIsSentTrimmedOnlyWhenTheTextChangedAndARefusalKeepsTheReason() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/issues/7/comments" to listOf(Reply(body = "[${comment(5, "Old")}]"), Reply(body = "[${comment(5, "New")}]")),
+            "/repos/octo/revue/issues/comments/5" to listOf(Reply(), refused),
+            "/repos/octo/revue/pulls/comments/11" to listOf(Reply()),
+            "/repos/octo/revue/pulls/7/reviews/9" to listOf(Reply()),
+        )
+        val store = store(transport)
+        store.loadConversation()
+        val id = CommentId.Conversation(5)
+
+        assertFalse(store.edit(id, " \n ", "Old"))
+        assertTrue(store.edit(id, " Old ", "Old"))
+        assertTrue(transport.changes().isEmpty())
+
+        assertTrue(store.edit(id, "  New\n", "Old"))
+        assertEquals("New", transport.changes().single().json.text("body"))
+        assertEquals("New", (store.state.value.timeline?.single() as TimelineItem.Entry).entry.body)
+
+        assertFalse(store.edit(id, "Newer", "New"))
+        assertEquals(GitHubError.Http(403, "Not allowed"), store.state.value.actionError)
+        assertFalse(store.state.value.isSending)
+        assertEquals("New", (store.state.value.timeline?.single() as TimelineItem.Entry).entry.body)
+        store.clearActionError()
+
+        // A comment on a line reads the threads again, the summary of a review the conversation.
+        val threadsAsked = transport.requests.count { it.path.endsWith("/graphql") }
+        assertTrue(store.edit(CommentId.Line(11), "Because", "Why?"))
+        assertEquals(threadsAsked + 1, transport.requests.count { it.path.endsWith("/graphql") })
+        assertTrue(store.edit(CommentId.Review(9), "Summary", "Fine"))
+        assertEquals(listOf("PATCH", "PATCH", "PATCH", "PUT"), transport.changes().map { it.method })
+    }
+
+    @Test
+    fun aDeleteReadsAgainARefusalIsShownAndAReviewIsNeverDeleted() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/issues/7/comments" to listOf(Reply(body = "[${comment(5, "Old")}]"), Reply(body = "[]")),
+            "/repos/octo/revue/issues/comments/5" to listOf(Reply(status = 204, body = ""), refused),
+            "/repos/octo/revue/pulls/comments/11" to listOf(Reply(status = 204, body = "")),
+            "/graphql" to listOf(Reply(body = threadsJson(thread("T1"))), Reply(body = threadsJson())),
+        )
+        val store = store(transport)
+        store.loadConversation()
+        store.loadThreads()
+
+        store.delete(CommentId.Review(9))
+        assertTrue(transport.changes().isEmpty())
+
+        store.delete(CommentId.Conversation(5))
+        assertEquals("DELETE", transport.changes().single().method)
+        assertEquals(emptyList(), store.state.value.timeline)
+        store.delete(CommentId.Line(11))
+        assertTrue(store.state.value.openThreads.isEmpty())
+
+        store.delete(CommentId.Conversation(5))
+        assertEquals(GitHubError.Http(403, "Not allowed"), store.state.value.actionError)
+    }
+
+    @Test
+    fun theDescriptionIsReplacedByWhatGitHubReturnsAndARefusalLeavesIt() = runTest {
+        val transport = replies(
+            "/repos/octo/revue/pulls/7" to listOf(Reply(body = pullJson()), Reply(body = pullJson().replace("\"Text\"", "\"About\"")), refused),
+        )
+        val store = store(transport)
+        store.load()
+
+        assertFalse(store.editDescription("  "))
+        assertTrue(store.editDescription(" Text "))
+        assertTrue(transport.changes().isEmpty())
+
+        assertTrue(store.editDescription(" About\n"))
+        assertEquals("PATCH", transport.changes().single().method)
+        assertEquals("About", transport.changes().single().json.text("body"))
+        assertEquals("About", store.state.value.pullRequest.valueOrNull?.body)
+
+        assertFalse(store.editDescription("More"))
+        assertEquals(GitHubError.Http(403, "Not allowed"), store.state.value.actionError)
+        assertEquals("About", store.state.value.pullRequest.valueOrNull?.body)
+    }
 }

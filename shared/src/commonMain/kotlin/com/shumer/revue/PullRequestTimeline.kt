@@ -89,10 +89,16 @@ data class TimelineEntry(
     val body: String,
     val date: Instant,
     val htmlUrl: String,
-    /** Set for a review; its threads are shown under it. */
-    val reviewId: Long? = null,
+    /** What to change or delete on GitHub. */
+    val commentId: CommentId? = null,
 ) {
     enum class Kind { COMMENT, APPROVED, CHANGES_REQUESTED, REVIEWED, DISMISSED }
+
+    /** Set for a review; its threads are shown under it. */
+    val reviewId: Long? get() = (commentId as? CommentId.Review)?.id
+
+    /** What Edit changes. A review without a summary has no text to change: GitHub takes none for it later. */
+    val editable: CommentId? get() = commentId.takeIf { body.isNotEmpty() }
 }
 
 /** One line of a pull request conversation: someone asked for a review, added a label, pushed over the branch. */
@@ -289,7 +295,7 @@ object Timeline {
      */
     fun merge(comments: List<IssueComment>, reviews: List<Review>, withThreads: Set<Long> = emptySet()): List<TimelineEntry> {
         val fromComments = comments.map {
-            TimelineEntry("comment-${it.id}", TimelineEntry.Kind.COMMENT, it.user, it.body.orEmpty(), it.createdAt, it.htmlUrl)
+            TimelineEntry("comment-${it.id}", TimelineEntry.Kind.COMMENT, it.user, it.body.orEmpty(), it.createdAt, it.htmlUrl, CommentId.Conversation(it.id))
         }
         val fromReviews = reviews.mapNotNull { review ->
             // A pending review is a draft only its author sees.
@@ -303,7 +309,7 @@ object Timeline {
                 "COMMENTED" -> if (body.isNotEmpty() || review.id in withThreads) TimelineEntry.Kind.REVIEWED else return@mapNotNull null
                 else -> return@mapNotNull null
             }
-            TimelineEntry("review-${review.id}", kind, review.user, body, date, review.htmlUrl, review.id)
+            TimelineEntry("review-${review.id}", kind, review.user, body, date, review.htmlUrl, CommentId.Review(review.id))
         }
         return (fromComments + fromReviews).sortedBy { it.date }
     }
